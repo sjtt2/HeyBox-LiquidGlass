@@ -1035,15 +1035,41 @@ final class LiquidGlassInstaller {
                     break;
             }
             int margin = Math.max(0, (parentWidth - target) / 2);
-            if (lp.leftMargin == margin && lp.rightMargin == margin) {
+            float den = sDensity > 0 ? sDensity
+                    : host.getResources().getDisplayMetrics().density;
+            int extraLeft = resolveBarMargin(GlassConfig.barMarginLeftDp,
+                    parentWidth, den);
+            int extraRight = resolveBarMargin(GlassConfig.barMarginRightDp,
+                    parentWidth, den);
+            int left = margin + extraLeft;
+            int right = margin + extraRight;
+            if (left + right > parentWidth - 1) {
+                if (left >= parentWidth - 1) {
+                    left = Math.max(0, parentWidth - 1);
+                    right = 0;
+                } else {
+                    right = Math.max(0, parentWidth - 1 - left);
+                }
+            }
+            if (lp.leftMargin == left && lp.rightMargin == right) {
                 return;
             }
-            lp.leftMargin = margin;
-            lp.rightMargin = margin;
+            lp.leftMargin = left;
+            lp.rightMargin = right;
             host.setLayoutParams(lp);
         } catch (Throwable t) {
             HeyBoxLiquidGlassModule.logErr("apply bar side margins failed", t);
         }
+    }
+
+    private static final float AUTO_MARGIN_RATIO = 0.04f;
+
+    private static int resolveBarMargin(int value, int parentWidth, float den) {
+        if (value < 0) {
+            int auto = Math.round(parentWidth * AUTO_MARGIN_RATIO);
+            return Math.min(auto, Math.round(40f * den));
+        }
+        return Math.round(Math.max(0, Math.min(value, 40)) * den);
     }
 
     /** Content width for auto mode: every tab up to the same 96dp ceiling the

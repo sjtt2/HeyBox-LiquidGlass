@@ -319,6 +319,8 @@ final class SettingsDialog {
                     }
                 }));
         box.addView(divider(act, p, den));
+        box.addView(buildSideMarginSection(act, p, den));
+        box.addView(divider(act, p, den));
         box.addView(sliderRow(act, "Tab 宽度",
                 GlassConfig.tabWidthPct + "%", 100,
                 Math.max(0, Math.min(GlassConfig.tabWidthPct - 50, 100)),
@@ -550,6 +552,103 @@ final class SettingsDialog {
     }
 
     private static final int[] WIDTH_MODE_VALUES = {0, 1, 2};
+
+    private static View buildSideMarginSection(final Activity act,
+                                               final Palette p, float den) {
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        fillSideMarginRows(act, p, den, box);
+        return box;
+    }
+
+    private static int sideMarginProgress(int value) {
+        return value < 0 ? 0 : Math.min(value, 40) + 1;
+    }
+
+    private static String sideMarginText(int value) {
+        return value < 0 ? "自适应" : value + "dp";
+    }
+
+    private static int sideMarginValue(int progress) {
+        return progress == 0 ? -1 : progress - 1;
+    }
+
+    private static void fillSideMarginRows(final Activity act,
+                                           final Palette p, final float den,
+                                           final LinearLayout box) {
+        box.removeAllViews();
+        boolean split = GlassConfig.barMarginSplit;
+        if (!split) {
+            box.addView(sliderRow(act, "左右边距",
+                    sideMarginText(GlassConfig.barMarginLeftDp), 41,
+                    sideMarginProgress(GlassConfig.barMarginLeftDp),
+                    0, p, den, new OnSlide() {
+                        @Override
+                        public String onSlide(int progress) {
+                            int value = sideMarginValue(progress);
+                            GlassConfig.barMarginLeftDp = value;
+                            GlassConfig.barMarginRightDp = value;
+                            persistAndRefresh(act);
+                            return sideMarginText(value);
+                        }
+                    }));
+        } else {
+            box.addView(sliderRow(act, "左边距",
+                    sideMarginText(GlassConfig.barMarginLeftDp), 41,
+                    sideMarginProgress(GlassConfig.barMarginLeftDp),
+                    0, p, den, new OnSlide() {
+                        @Override
+                        public String onSlide(int progress) {
+                            int value = sideMarginValue(progress);
+                            GlassConfig.barMarginLeftDp = value;
+                            persistAndRefresh(act);
+                            return sideMarginText(value);
+                        }
+                    }));
+            box.addView(divider(act, p, den));
+            box.addView(sliderRow(act, "右边距",
+                    sideMarginText(GlassConfig.barMarginRightDp), 41,
+                    sideMarginProgress(GlassConfig.barMarginRightDp),
+                    0, p, den, new OnSlide() {
+                        @Override
+                        public String onSlide(int progress) {
+                            int value = sideMarginValue(progress);
+                            GlassConfig.barMarginRightDp = value;
+                            persistAndRefresh(act);
+                            return sideMarginText(value);
+                        }
+                    }));
+        }
+        LinearLayout toggleRow = new LinearLayout(act);
+        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        toggleRow.setGravity(Gravity.END);
+        toggleRow.setPadding(dp(den, 16), 0, dp(den, 16), dp(den, 12));
+        TextView toggle = new TextView(act);
+        toggle.setText(split ? "合并左右边距" : "分别设置左右边距");
+        toggle.setTextSize(12f);
+        toggle.setTextColor(p.accent);
+        toggle.setPadding(dp(den, 12), dp(den, 6), dp(den, 12), dp(den, 6));
+        GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(den, 14));
+        gd.setColor(p.night ? 0x334A93FF : 0x142B7FFF);
+        gd.setStroke(dp(den, 1), p.accent);
+        toggle.setBackground(gd);
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (GlassConfig.barMarginSplit) {
+                    GlassConfig.barMarginSplit = false;
+                    GlassConfig.barMarginRightDp = GlassConfig.barMarginLeftDp;
+                } else {
+                    GlassConfig.barMarginSplit = true;
+                }
+                persistAndRefresh(act);
+                fillSideMarginRows(act, p, den, box);
+            }
+        });
+        toggleRow.addView(toggle);
+        box.addView(toggleRow);
+    }
 
     private static View widthModeRow(final Activity act, final Palette p,
                                      final float den, final Runnable onPick) {

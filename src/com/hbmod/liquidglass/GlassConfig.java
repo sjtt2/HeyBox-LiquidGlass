@@ -30,6 +30,10 @@ final class GlassConfig {
     /** glass pill width in custom mode, percent of the full parent width
      *  (50-100); 100 means edge to edge */
     static volatile int barWidthPct = 100;
+    /** extra left/right inset of the glass pill; -1 = adaptive, else dp */
+    static volatile boolean barMarginSplit = false;
+    static volatile int barMarginLeftDp = -1;
+    static volatile int barMarginRightDp = -1;
     /** tab item width scale, percent of the equal-split default (50-150) */
     static volatile int tabWidthPct = 100;
     static volatile boolean fitVisibleTabs = false;
@@ -125,6 +129,9 @@ final class GlassConfig {
             barOffsetDp = p.getInt("barOffsetDp", barOffsetDp);
             barWidthMode = p.getInt("barWidthMode", barWidthMode);
             barWidthPct = p.getInt("barWidthPct", barWidthPct);
+            barMarginSplit = p.getBoolean("barMarginSplit", false);
+            barMarginLeftDp = p.getInt("barMarginLeftDp", -1);
+            barMarginRightDp = p.getInt("barMarginRightDp", -1);
             tabWidthPct = p.getInt("tabWidthPct", tabWidthPct);
             fitVisibleTabs = p.getBoolean("fitVisibleTabs", false);
             barLayoutMode = p.getInt("barLayoutMode", barLayoutMode);
@@ -165,6 +172,9 @@ final class GlassConfig {
             e.putInt("barOffsetDp", barOffsetDp);
             e.putInt("barWidthMode", barWidthMode);
             e.putInt("barWidthPct", barWidthPct);
+            e.putBoolean("barMarginSplit", barMarginSplit);
+            e.putInt("barMarginLeftDp", barMarginLeftDp);
+            e.putInt("barMarginRightDp", barMarginRightDp);
             e.putInt("tabWidthPct", tabWidthPct);
             e.putBoolean("fitVisibleTabs", fitVisibleTabs);
             e.putInt("barLayoutMode", barLayoutMode);
@@ -198,6 +208,9 @@ final class GlassConfig {
         barOffsetDp = 16;
         barWidthMode = 0;
         barWidthPct = 100;
+        barMarginSplit = false;
+        barMarginLeftDp = -1;
+        barMarginRightDp = -1;
         tabWidthPct = 100;
         fitVisibleTabs = false;
         barLayoutMode = 0;
