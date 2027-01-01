@@ -19,6 +19,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -122,6 +123,7 @@ final class SettingsDialog {
         look.addView(divider(act, p, den));
         buildTintGroup(act, look, "亮色模式底色", LIGHT_PRESETS, false, p, den);
         content.addView(look);
+        content.addView(buildEffectEntry(act, p, den));
 
         content.addView(sectionLabel(act, "布局", p, den));
         content.addView(buildLayoutCard(act, p, den));
@@ -173,6 +175,46 @@ final class SettingsDialog {
             }
         });
         content.addView(reset, rp);
+    }
+
+    private static View buildEffectEntry(final Activity act, final Palette p,
+                                         float den) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(den, 16), dp(den, 14), dp(den, 12), dp(den, 14));
+        row.setBackground(clickable(p, dp(den, 12), p.card));
+
+        LinearLayout texts = new LinearLayout(act);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(act);
+        t.setText("液态玻璃效果");
+        t.setTextSize(15f);
+        t.setTextColor(p.textPrimary);
+        texts.addView(t);
+        TextView s = new TextView(act);
+        s.setText("折射、色散、边缘与降级效果预览");
+        s.setTextSize(12f);
+        s.setTextColor(p.textSecondary);
+        s.setPadding(0, dp(den, 3), 0, 0);
+        texts.addView(s);
+        row.addView(texts, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView chevron = new TextView(act);
+        chevron.setText("›");
+        chevron.setTextSize(18f);
+        chevron.setTextColor(p.textSecondary);
+        chevron.setPadding(dp(den, 8), 0, 0, 0);
+        row.addView(chevron);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                GlassEffectSheet.show(act);
+            }
+        });
+        return row;
     }
 
     private static LinearLayout buildLayoutCard(final Activity act,
@@ -302,6 +344,34 @@ final class SettingsDialog {
             row.addView(holder, hp);
             rings[i] = holder;
         }
+
+        TextView more = new TextView(act);
+        more.setText("+");
+        more.setTextSize(17f);
+        more.setGravity(Gravity.CENTER);
+        more.setTextColor(p.accent);
+        GradientDrawable mbg = new GradientDrawable();
+        mbg.setShape(GradientDrawable.OVAL);
+        mbg.setColor(Color.TRANSPARENT);
+        mbg.setStroke(dp(den, 1), p.hairline);
+        more.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(p.ripple), mbg, null));
+        more.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ColorPickerSheet.show(act, isDark, new ColorPickerSheet.OnPick() {
+                    @Override
+                    public void onPick(int color) {
+                        setPreset(isDark, color);
+                        persistAndRefresh(act);
+                        markSelection(rings, presets, isDark, p, den);
+                    }
+                });
+            }
+        });
+        row.addView(more, new LinearLayout.LayoutParams(
+                dp(den, 40), dp(den, 40)));
+
         markSelection(rings, presets, isDark, p, den);
         group.addView(row);
         card.addView(group);
@@ -318,6 +388,7 @@ final class SettingsDialog {
                     }
                 }));
     }
+
 
     private static final int[] MODE_VALUES = {1, 2, 0};
 
@@ -380,11 +451,11 @@ final class SettingsDialog {
         }
     }
 
-    private interface OnToggle {
+    interface OnToggle {
         void onToggle(boolean checked);
     }
 
-    private interface OnSlide {
+    interface OnSlide {
         String onSlide(int progress);
     }
 
@@ -450,7 +521,7 @@ final class SettingsDialog {
         }
     }
 
-    private static View switchRow(Context ctx, String title, String subtitle,
+    static View switchRow(Context ctx, String title, String subtitle,
                                   boolean checked, Palette p, float den,
                                   final OnToggle cb) {
         LinearLayout row = new LinearLayout(ctx);
@@ -502,7 +573,7 @@ final class SettingsDialog {
         return row;
     }
 
-    private static View sliderRow(Context ctx, String title, String value,
+    static View sliderRow(Context ctx, String title, String value,
                                   int max, int progress, final int defProgress,
                                   Palette p, float den, final OnSlide cb) {
         LinearLayout row = new LinearLayout(ctx);
@@ -592,7 +663,7 @@ final class SettingsDialog {
         }
     }
 
-    private static View grabber(Context ctx, Palette p, float den) {
+    static View grabber(Context ctx, Palette p, float den) {
         View bar = new View(ctx);
         GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(dp(den, 2));
@@ -638,7 +709,7 @@ final class SettingsDialog {
         return head;
     }
 
-    private static TextView sectionLabel(Context ctx, String text, Palette p,
+    static TextView sectionLabel(Context ctx, String text, Palette p,
                                          float den) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
@@ -648,7 +719,7 @@ final class SettingsDialog {
         return tv;
     }
 
-    private static LinearLayout card(Context ctx, Palette p, float den) {
+    static LinearLayout card(Context ctx, Palette p, float den) {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable gd = new GradientDrawable();
@@ -658,7 +729,7 @@ final class SettingsDialog {
         return box;
     }
 
-    private static View divider(Context ctx, Palette p, float den) {
+    static View divider(Context ctx, Palette p, float den) {
         View line = new View(ctx);
         line.setBackgroundColor(p.divider);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -668,14 +739,14 @@ final class SettingsDialog {
         return line;
     }
 
-    private static Drawable clickable(Palette p, int radius, int fill) {
+    static Drawable clickable(Palette p, int radius, int fill) {
         GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(radius);
         gd.setColor(fill);
         return new RippleDrawable(ColorStateList.valueOf(p.ripple), gd, null);
     }
 
-    private static GradientDrawable sheetBackground(Palette p, float den) {
+    static GradientDrawable sheetBackground(Palette p, float den) {
         float r = dp(den, 18);
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(p.sheet);
@@ -683,7 +754,7 @@ final class SettingsDialog {
         return gd;
     }
 
-    private static int statusInset(Activity act) {
+    static int statusInset(Activity act) {
         try {
             WindowInsets insets =
                     act.getWindow().getDecorView().getRootWindowInsets();
@@ -699,13 +770,13 @@ final class SettingsDialog {
         }
     }
 
-    private static boolean isNight(Activity act) {
+    static boolean isNight(Activity act) {
         int mode = act.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
         return mode == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    private static int dp(float den, float value) {
+    static int dp(float den, float value) {
         return Math.round(value * den);
     }
 
@@ -739,13 +810,13 @@ final class SettingsDialog {
         return pct + "%";
     }
 
-    private static void persistAndRefresh(Context ctx) {
+    static void persistAndRefresh(Context ctx) {
         GlassConfig.save(ctx);
         LiquidGlassInstaller.refreshGlass();
     }
 
     /** Heybox-flavoured day/night palette for the sheet chrome. */
-    private static final class Palette {
+    static final class Palette {
         final boolean night;
         final int sheet;
         final int card;

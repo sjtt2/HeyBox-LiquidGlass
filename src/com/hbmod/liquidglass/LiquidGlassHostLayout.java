@@ -10,7 +10,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
-import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -39,6 +38,10 @@ final class LiquidGlassHostLayout extends FrameLayout {
 
     private final boolean mUseAgsl;
 
+    /** Frost-preview override: forces the legacy StackBlur pipeline even on
+     *  AGSL devices so users can see the API 26-32 fallback look. */
+    private boolean mForceLegacy;
+
     /** Tuner for the vendored QmDeve renderer (API 33+). Null = legacy frost path. */
     interface GlassTuner {
         void onSize(int w, int h, float cornerRadius);
@@ -49,11 +52,8 @@ final class LiquidGlassHostLayout extends FrameLayout {
 
     private final Paint mBackdropPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mGlossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF mBounds = new RectF();
 
-    private float mCornerRadius;
     private Bitmap mRegionBuf;
     private boolean mCapturing;
 
@@ -68,12 +68,13 @@ final class LiquidGlassHostLayout extends FrameLayout {
         mThemeProbe = bar instanceof android.widget.RadioGroup
                 ? (android.widget.RadioGroup) bar : null;
         mUseAgsl = Build.VERSION.SDK_INT >= 33;
+        mForceLegacy = GlassConfig.forceFrost;
         setTag(GLASS_TAG);
         setWillNotDraw(false);
         setupPaints();
         HeyBoxLiquidGlassModule.log(android.util.Log.INFO,
                 "host created: sdk=" + Build.VERSION.SDK_INT
-                        + " path=" + (mUseAgsl ? "agsl" : "legacy-frost")
+                        + " path=" + (useLegacy() ? "legacy-frost" : "agsl")
                         + " dark=" + mDarkMode + " source="
                         + (detected != null ? "text-color" : "uiMode"));
     }
@@ -81,6 +82,20 @@ final class LiquidGlassHostLayout extends FrameLayout {
     /** Activates the vendored QmDeve renderer; disables internal frost drawing. */
     void setGlassTuner(GlassTuner tuner) {
         mTuner = tuner;
+    }
+
+    /** Toggles the legacy frost preview at runtime (settings dialog). */
+    void setLegacyFrost(boolean on) {
+        if (mForceLegacy == on) {
+            return;
+        }
+        mForceLegacy = on;
+        setupPaints();
+        invalidate();
+    }
+
+    private boolean useLegacy() {
+        return !mUseAgsl || mForceLegacy;
     }
 
     @SuppressWarnings("unused")
@@ -120,24 +135,10 @@ final class LiquidGlassHostLayout extends FrameLayout {
     }
 
     private void setupPaints() {
-        if (!mUseAgsl) {
-            if (mDarkMode) {
-                mTintPaint.setColor(0x33000000);
-                mBorderPaint.setColor(0x1FFFFFFF);
-                mBackdropPaint.setColor(0x40000000);
-            } else {
-                mTintPaint.setColor(0x4DFFFFFF);
-                mBorderPaint.setColor(0x2EFFFFFF);
-                mBackdropPaint.setColor(0x8CFFFFFF);
-            }
+        if (useLegacy()) {
+            mBorderPaint.setColor(mDarkMode ? 0x24FFFFFF : 0x38FFFFFF);
             mBorderPaint.setStyle(Paint.Style.STROKE);
             mBorderPaint.setStrokeWidth(Math.max(mDensity * 0.8f, 0.75f));
-            if (getWidth() > 0 && getHeight() > 0) {
-                mGlossPaint.setShader(new LinearGradient(
-                        0f, 0f, 0f, getHeight() * 0.45f,
-                        mDarkMode ? 0x14FFFFFF : 0x30FFFFFF,
-                        0x00FFFFFF, Shader.TileMode.CLAMP));
-            }
         }
     }
 
@@ -172,34 +173,26 @@ final class LiquidGlassHostLayout extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        mBounds.set(0f, 0f, w, h);
-        mCornerRadius = Math.min(h * 0.46f, 30f * mDensity);
-        if (mTuner != null) {
-            mTuner.onSize(w, h, mCornerRadius);
-            return;
-        }
-        if (!mUseAgsl) {
-            mGlossPaint.setShader(new LinearGradient(
-                    0f, 0f, 0f, h * 0.45f,
-                    mDarkMode ? 0x1FFFFFFF : 0x40FFFFFF,
-                    0x00FFFFFF, Shader.TileMode.CLAMP));
+        float radius = Math.min(h * 0.46f, 30f * mDensity);
+        if (mTuner != null && !mForceLegacy) {
+            mTuner.onSize(w, h, radius);
         }
     }
 
     private float sampleScale() {
-        return mUseAgsl ? 1.0f : SAMPLE_SCALE_LEGACY;
+        return useLegacy() ? SAMPLE_SCALE_LEGACY : 1.0f;
     }
 
     private void capture() {
         try {
             mCapturing = true;
             maybeRefreshTheme();
-            if (mTuner != null) {
+            if (mTuner != null && !mForceLegacy) {
                 // External GPU renderer records content itself; no bitmaps needed.
                 return;
             }
             int w = getWidth();
-            int h = getHeight();
+            int h = frostHeight();
             if (w <= 0 || h <= 0 || mSampleRoot.getWidth() <= 0) {
                 return;
             }
@@ -228,8 +221,8 @@ final class LiquidGlassHostLayout extends FrameLayout {
             }
 
             applySaturationBoost(mRegionBuf);
-            if (!mUseAgsl) {
-                StackBlur.blur(mRegionBuf, BLUR_RADIUS_LEGACY);
+            if (useLegacy()) {
+                StackBlur.blur(mRegionBuf, legacyBlurRadius());
             }
             invalidate();
         } catch (Throwable t) {
@@ -294,7 +287,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (mTuner != null) {
+        if (mTuner != null && !mForceLegacy) {
             // Vendored renderer draws as child view index 0 beneath us.
             return;
         }
@@ -304,30 +297,51 @@ final class LiquidGlassHostLayout extends FrameLayout {
         drawLegacyFrost(canvas);
     }
 
-    private void drawLegacyFrost(Canvas canvas) {
-        float r = mCornerRadius;
+    /** The frost pill hugs the tab content like the liquid glass bar does:
+     *  full-height minus the bottom inset padding, so it never paints over
+     *  the offset/gesture area below the bar. */
+    private int frostHeight() {
+        return Math.max(0, getHeight() - getPaddingBottom());
+    }
 
-        if (mRegionBuf != null && !mRegionBuf.isRecycled()) {
+    private int legacyBlurRadius() {
+        int pct = Math.max(0, Math.min(GlassConfig.glassBlurPct, 400));
+        return Math.max(1, Math.round(BLUR_RADIUS_LEGACY * pct / 100f
+                / SAMPLE_SCALE_LEGACY));
+    }
+
+    private void drawLegacyFrost(Canvas canvas) {
+        int w = getWidth();
+        int h = frostHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        RectF bounds = new RectF(0f, 0f, w, h);
+        float r = Math.min(h * 0.5f, 999f * mDensity);
+
+        if (mRegionBuf != null && !mRegionBuf.isRecycled()
+                && mRegionBuf.getHeight() == Math.max(
+                Math.round(h * sampleScale()), 1)) {
             BitmapShader shader = new BitmapShader(
                     mRegionBuf, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             Matrix m = new Matrix();
             m.setScale(
-                    getWidth() / (float) mRegionBuf.getWidth(),
-                    getHeight() / (float) mRegionBuf.getHeight());
+                    w / (float) mRegionBuf.getWidth(),
+                    h / (float) mRegionBuf.getHeight());
             shader.setLocalMatrix(m);
             mBackdropPaint.setShader(shader);
         } else {
             mBackdropPaint.setShader(null);
             mBackdropPaint.setColor(mDarkMode ? 0x50000000 : 0x8CFFFFFF);
         }
-        canvas.drawRoundRect(mBounds, r, r, mBackdropPaint);
+        canvas.drawRoundRect(bounds, r, r, mBackdropPaint);
 
-        canvas.drawRoundRect(mBounds, r, r, mTintPaint);
-        canvas.drawRoundRect(mBounds, r, r, mGlossPaint);
+        mTintPaint.setColor(mDarkMode
+                ? GlassConfig.darkTint() : GlassConfig.lightTint());
+        canvas.drawRoundRect(bounds, r, r, mTintPaint);
 
         float half = mBorderPaint.getStrokeWidth() * 0.5f;
-        RectF border = new RectF(half, half,
-                getWidth() - half, getHeight() - half);
+        RectF border = new RectF(half, half, w - half, h - half);
         canvas.drawRoundRect(border, r - half, r - half, mBorderPaint);
     }
 

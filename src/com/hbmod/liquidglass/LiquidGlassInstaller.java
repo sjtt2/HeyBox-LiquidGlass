@@ -213,7 +213,8 @@ final class LiquidGlassInstaller {
     private static void attachQmRenderer(Activity activity, ViewGroup host,
                                          ViewGroup bar, ViewGroup tips, View midTab,
                                          ViewGroup content, int barHeightSpec, int navPad) {
-        if (Build.VERSION.SDK_INT < 33 || content == null) {
+        if (Build.VERSION.SDK_INT < 33 || content == null
+                || GlassConfig.forceFrost) {
             return;
         }
         if (USE_QWEA0_RENDERER) {
@@ -295,6 +296,12 @@ final class LiquidGlassInstaller {
     static void refreshGlass() {
         try {
             WindowImmersiveController.refresh();
+            if (GlassConfig.forceFrost != sFrostActive) {
+                applyFrostPreview();
+            }
+            if (!sFrostActive) {
+                refreshGlassParams();
+            }
             applyBarGeometry();
             View bar = sTabBarRef.get();
             if (bar instanceof ViewGroup) {
@@ -305,6 +312,108 @@ final class LiquidGlassInstaller {
                 }
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Pushes the user-tuned lens parameters onto a live glass view.
+     *  baseRefractionDp/baseBevelDp are the per-shape defaults (bar 60/16,
+     *  circle 28/10); percentages scale them. QWEA0 setters invalidate on
+     *  change, so this is live-tunable without rebuilding views. */
+    private static void applyGlassParams(View glass, float baseRefractionDp,
+                                         float baseBevelDp) {
+        if (!(glass instanceof com.example.liquidglass.LiquidGlassView)) {
+            return;
+        }
+        com.example.liquidglass.LiquidGlassView v =
+                (com.example.liquidglass.LiquidGlassView) glass;
+        float den = sDensity > 0 ? sDensity
+                : glass.getResources().getDisplayMetrics().density;
+        float rf = baseRefractionDp * clampPct(GlassConfig.glassRefractionPct, 150) / 100f;
+        float bv = baseBevelDp * clampPct(GlassConfig.glassBevelPct, 150) / 100f;
+        float ds = 0.12f * clampPct(GlassConfig.glassDispersionPct, 200) / 100f;
+        float bl = 0.0625f * clampPct(GlassConfig.glassBlurPct, 400) / 100f;
+        v.setRefractionHeight(rf * den);
+        v.setBevelWidth(bv * den);
+        v.setDispersionStrength(ds);
+        v.setBlurAmount(bl);
+        v.setEnableSensorHighlight(GlassConfig.glassSensorHighlight);
+        v.setMaterial(GlassConfig.glassMaterial == 1
+                ? com.example.liquidglass.GlassMaterial.CLEAR
+                : com.example.liquidglass.GlassMaterial.REGULAR);
+    }
+
+    private static int clampPct(int pct, int max) {
+        return Math.max(0, Math.min(pct, max));
+    }
+
+    /** Re-pushes lens parameters onto every live glass view (bar + circle). */
+    private static void refreshGlassParams() {
+        try {
+            View bar = sTabBarRef.get();
+            if (bar != null) {
+                applyGlassParams(bar, 60f, 16f);
+                bar.invalidate();
+            }
+            View circle = sGlassCircleRef == null ? null : sGlassCircleRef.get();
+            if (circle != null && circle.getParent() != null) {
+                applyGlassParams(circle, 28f, 10f);
+                circle.invalidate();
+            }
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("refresh glass params failed", t);
+        }
+    }
+
+    /** Live switch between the liquid glass bar and the legacy frost look
+     *  (the API 26-32 fallback). The hidden RadioGroup stands back in for the
+     *  tab bar so the app's own chrome renders exactly like pre-13 devices. */
+    private static void applyFrostPreview() {
+        try {
+            ViewGroup host = sHostRef;
+            View barV = sTabBarRef.get();
+            android.widget.RadioGroup radio = sRadioBarRef.get();
+            View center = sCenterRefStatic;
+            if (host == null || barV == null) {
+                // bar not installed (or already torn down): keep the flag so
+                // the next install picks the right mode, touch no live views
+                sFrostActive = GlassConfig.forceFrost;
+                return;
+            }
+            sFrostActive = GlassConfig.forceFrost;
+            if (sFrostActive) {
+                if (barV != null) {
+                    barV.setVisibility(View.GONE);
+                }
+                if (center != null) {
+                    center.setVisibility(View.GONE);
+                }
+                if (radio != null) {
+                    radio.setVisibility(View.VISIBLE);
+                }
+                if (host instanceof LiquidGlassHostLayout) {
+                    ((LiquidGlassHostLayout) host).setLegacyFrost(true);
+                }
+                HeyBoxLiquidGlassModule.log(android.util.Log.INFO,
+                        "frost preview ON (legacy look)");
+            } else {
+                if (radio != null) {
+                    radio.setVisibility(View.INVISIBLE);
+                }
+                if (host instanceof LiquidGlassHostLayout) {
+                    ((LiquidGlassHostLayout) host).setLegacyFrost(false);
+                }
+                if (barV != null) {
+                    barV.setVisibility(View.VISIBLE);
+                }
+                if (radio != null && barV instanceof com.example.liquidglass.LiquidGlassTabBar) {
+                    applyBarMode(radio,
+                            (com.example.liquidglass.LiquidGlassTabBar) barV);
+                }
+                HeyBoxLiquidGlassModule.log(android.util.Log.INFO,
+                        "frost preview OFF (liquid glass restored)");
+            }
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("frost preview switch failed", t);
         }
     }
 
@@ -380,7 +489,6 @@ final class LiquidGlassInstaller {
                     new com.example.liquidglass.LiquidGlassTabBar(activity, null, 0);
             sTabBarRef = new java.lang.ref.WeakReference<>(tabBar);
             resetWidthAnimState();
-            float density = host.getResources().getDisplayMetrics().density;
 
             java.util.List<com.example.liquidglass.LiquidGlassTabBar.TabItem> items =
                     new java.util.ArrayList<>();
@@ -414,11 +522,7 @@ final class LiquidGlassInstaller {
             tabBar.setEnableAdaptiveTint(false);
             tabBar.setEnableDynamicBackground(true);
             tabBar.setBackdropSource(content);
-            tabBar.setMaterial(com.example.liquidglass.GlassMaterial.REGULAR);
-            tabBar.setRefractionHeight(60f * density);
-            tabBar.setBevelWidth(16f * density);
-            tabBar.setDispersionStrength(0.12f);
-            tabBar.setEnableSensorHighlight(true);
+            applyGlassParams(tabBar, 60f, 16f);
             // Per-pixel adaptive tint OFF: it counter-tints the glass body
             // (dark on bright backdrops) and bypasses our hook. The body is
             // themed via the currentTintColor override instead; label colors
@@ -649,7 +753,22 @@ final class LiquidGlassInstaller {
             }
 
             // hide the original radio row visually (keeps state mechanics alive)
-            bar.setVisibility(View.INVISIBLE);
+            // unless the frost preview is active: then it IS the visible bar
+            bar.setVisibility(GlassConfig.forceFrost
+                    ? View.VISIBLE : View.INVISIBLE);
+            if (GlassConfig.forceFrost) {
+                View tabView = sTabBarRef.get();
+                if (tabView != null) {
+                    tabView.setVisibility(View.GONE);
+                }
+                if (sCenterRefStatic != null) {
+                    sCenterRefStatic.setVisibility(View.GONE);
+                }
+                sFrostActive = true;
+                if (host instanceof LiquidGlassHostLayout) {
+                    ((LiquidGlassHostLayout) host).setLegacyFrost(true);
+                }
+            }
 
             // app -> bar: extend the existing checked-listener wrapper
             setupTabSelectionSync(bar, tabBar, visibleButtons);
@@ -788,7 +907,8 @@ final class LiquidGlassInstaller {
     /** Places the center button host over the spacer column (retryable). */
     private static void placeCenterNow(ViewGroup host, ViewGroup tabBar,
                                        View center, int attempt) {
-        if (center == null || sPlusHidden || sCircleMode || attempt > 10) {
+        if (center == null || sPlusHidden || sCircleMode || sFrostActive
+                || attempt > 10) {
             return;
         }
         try {
@@ -1464,6 +1584,9 @@ final class LiquidGlassInstaller {
 
     private static boolean applyBarMode(android.widget.RadioGroup bar,
             com.example.liquidglass.LiquidGlassTabBar tabBar) {
+        if (sFrostActive) {
+            return false;
+        }
         View barV = sTabBarRef.get();
         ViewGroup host = sHostRef;
         View center = sCenterRefStatic;
@@ -1700,11 +1823,7 @@ final class LiquidGlassInstaller {
                 glass.setBackdropSource(content);
             }
             glass.setMaterial(com.example.liquidglass.GlassMaterial.REGULAR);
-            float den = sDensity > 0 ? sDensity : 3f;
-            glass.setRefractionHeight(28f * den);
-            glass.setBevelWidth(10f * den);
-            glass.setDispersionStrength(0.12f);
-            glass.setEnableSensorHighlight(true);
+            applyGlassParams(glass, 28f, 10f);
             glass.setEnableAdaptiveTint(false);
             return glass;
         } catch (Throwable t) {
@@ -2114,6 +2233,7 @@ final class LiquidGlassInstaller {
     private static volatile float sDbgLastLuma;
     private static volatile boolean sChromeLight;
     private static volatile boolean sChromeForced;
+    private static volatile boolean sFrostActive;
     private static volatile ViewGroup sHostRef;
     private static volatile View sCenterRefStatic;
     private static final java.lang.ref.WeakReference<View> EMPTY_MID_REF =

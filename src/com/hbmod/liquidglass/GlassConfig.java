@@ -33,6 +33,20 @@ final class GlassConfig {
     /** bottom bar shape: 0 = auto (odd tabs -> circle), 1 = classic centered
      *  plus, 2 = circular plus button on the right */
     static volatile int barLayoutMode = 0;
+    /** lens refraction height, percent of the 60dp/28dp baseline (0-150) */
+    static volatile int glassRefractionPct = 100;
+    /** edge bevel width, percent of the 16dp/10dp baseline (0-150) */
+    static volatile int glassBevelPct = 100;
+    /** chromatic dispersion strength, percent of the 0.12 baseline (0-200) */
+    static volatile int glassDispersionPct = 100;
+    /** backdrop blur amount, percent of the 0.0625 baseline (0-400) */
+    static volatile int glassBlurPct = 100;
+    /** gravity sensor driven specular highlight */
+    static volatile boolean glassSensorHighlight = true;
+    /** glass material: 0 = REGULAR, 1 = CLEAR */
+    static volatile int glassMaterial = 0;
+    /** preview the API 26-32 legacy frost pipeline on API 33+ devices */
+    static volatile boolean forceFrost = false;
 
     private GlassConfig() {
     }
@@ -66,6 +80,13 @@ final class GlassConfig {
             tabWidthPct = p.getInt("tabWidthPct", tabWidthPct);
             fitVisibleTabs = p.getBoolean("fitVisibleTabs", false);
             barLayoutMode = p.getInt("barLayoutMode", barLayoutMode);
+            glassRefractionPct = p.getInt("glassRefractionPct", glassRefractionPct);
+            glassBevelPct = p.getInt("glassBevelPct", glassBevelPct);
+            glassDispersionPct = p.getInt("glassDispersionPct", glassDispersionPct);
+            glassBlurPct = p.getInt("glassBlurPct", glassBlurPct);
+            glassSensorHighlight = p.getBoolean("glassSensorHighlight", true);
+            glassMaterial = p.getInt("glassMaterial", glassMaterial);
+            forceFrost = p.getBoolean("forceFrost", false);
         } catch (Throwable t) {
             HeyBoxLiquidGlassModule.logErr("config load failed", t);
         }
@@ -88,6 +109,13 @@ final class GlassConfig {
             e.putInt("tabWidthPct", tabWidthPct);
             e.putBoolean("fitVisibleTabs", fitVisibleTabs);
             e.putInt("barLayoutMode", barLayoutMode);
+            e.putInt("glassRefractionPct", glassRefractionPct);
+            e.putInt("glassBevelPct", glassBevelPct);
+            e.putInt("glassDispersionPct", glassDispersionPct);
+            e.putInt("glassBlurPct", glassBlurPct);
+            e.putBoolean("glassSensorHighlight", glassSensorHighlight);
+            e.putInt("glassMaterial", glassMaterial);
+            e.putBoolean("forceFrost", forceFrost);
             e.apply();
         } catch (Throwable t) {
             HeyBoxLiquidGlassModule.logErr("config save failed", t);
@@ -107,6 +135,13 @@ final class GlassConfig {
         tabWidthPct = 100;
         fitVisibleTabs = false;
         barLayoutMode = 0;
+        glassRefractionPct = 100;
+        glassBevelPct = 100;
+        glassDispersionPct = 100;
+        glassBlurPct = 100;
+        glassSensorHighlight = true;
+        glassMaterial = 0;
+        forceFrost = false;
         immersiveGestureNavigation = true;
     }
 }
