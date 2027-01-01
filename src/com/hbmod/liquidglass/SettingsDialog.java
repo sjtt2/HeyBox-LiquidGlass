@@ -335,15 +335,14 @@ final class SettingsDialog {
         box.addView(divider(act, p, den));
         final View iconSizeDivider = divider(act, p, den);
         final View iconSizeSlider = sliderRow(act, "图标大小",
-                Math.max(16, Math.min(GlassConfig.tabIconSizeDp, 40)) + "dp",
-                24,
-                Math.max(0, Math.min(GlassConfig.tabIconSizeDp - 16, 24)),
-                12, p, den, new OnSlide() {
+                iconSizeText(GlassConfig.tabIconSizeDp), 25,
+                iconSizeProgress(GlassConfig.tabIconSizeDp),
+                0, p, den, new OnSlide() {
                     @Override
                     public String onSlide(int progress) {
-                        GlassConfig.tabIconSizeDp = progress + 16;
+                        GlassConfig.tabIconSizeDp = iconSizeValue(progress);
                         persistAndRefresh(act);
-                        return GlassConfig.tabIconSizeDp + "dp";
+                        return iconSizeText(GlassConfig.tabIconSizeDp);
                     }
                 });
         box.addView(tabIconModeRow(act, p, den, new Runnable() {
@@ -676,6 +675,21 @@ final class SettingsDialog {
         });
         toggleRow.addView(toggle);
         box.addView(toggleRow);
+    }
+
+    private static int iconSizeProgress(int value) {
+        if (value < 0) {
+            return 0;
+        }
+        return Math.max(16, Math.min(value, 40)) - 15;
+    }
+
+    private static String iconSizeText(int value) {
+        return value < 0 ? "自适应" : value + "dp";
+    }
+
+    private static int iconSizeValue(int progress) {
+        return progress == 0 ? -1 : progress + 15;
     }
 
     private static final int[] TAB_ICON_MODE_VALUES = {0, 1, 2};

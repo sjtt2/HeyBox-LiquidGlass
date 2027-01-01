@@ -892,6 +892,55 @@ final class LiquidGlassInstaller {
         return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES;
     }
 
+    private static final float BAR_BASE_WIDTH_DP = 360f;
+    private static final float BAR_SCALE_MIN = 0.85f;
+    private static final float BAR_SCALE_MAX = 1.25f;
+    private static volatile int sBarBaseWidthPx;
+
+    /** Scale driven by the pill's own length: a 360dp bar is the 1:1 base
+     *  (58dp tall, 24dp icons), a longer one grows, a shorter one shrinks,
+     *  both clamped so the bar never get an absurd height. The extra
+     *  left/right inset only trims the pill's ends, it must not drag the
+     *  height down with it, so the base is the width the width mode asked
+     *  for rather than the pill's shrunk on-screen width. */
+    private static float autoBarScale(View barV) {
+        try {
+            float den = sDensity > 0 ? sDensity
+                    : barV.getResources().getDisplayMetrics().density;
+            int width = sBarBaseWidthPx;
+            if (width <= 0) {
+                ViewGroup host = sHostRef;
+                if (host != null && host.getLayoutParams()
+                        instanceof RelativeLayout.LayoutParams) {
+                    RelativeLayout.LayoutParams lp =
+                            (RelativeLayout.LayoutParams) host.getLayoutParams();
+                    if (host.getParent() instanceof View) {
+                        int parentWidth = ((View) host.getParent()).getWidth();
+                        if (parentWidth > 0) {
+                            width = parentWidth - lp.leftMargin
+                                    - lp.rightMargin;
+                        }
+                    }
+                }
+            }
+            if (width <= 0) {
+                width = barV.getWidth();
+            }
+            if (width <= 0) {
+                return 1f;
+            }
+            float widthDp = width / Math.max(1f, den);
+            return Math.max(BAR_SCALE_MIN,
+                    Math.min(widthDp / BAR_BASE_WIDTH_DP, BAR_SCALE_MAX));
+        } catch (Throwable ignored) {
+            return 1f;
+        }
+    }
+
+    private static int autoBarHeightPx(View barV, float den) {
+        return Math.round(58f * autoBarScale(barV) * den);
+    }
+
     private static void tuneTabBarMetrics(ViewGroup tabBar) {
         try {
             float den = sDensity > 0 ? sDensity
@@ -904,13 +953,46 @@ final class LiquidGlassInstaller {
                 return;
             }
             int mode = Math.max(0, Math.min(GlassConfig.tabIconMode, 2));
-            int iconSizeDp = Math.max(16, Math.min(GlassConfig.tabIconSizeDp, 40));
+            float scale = autoBarScale(tabBar);
+            int iconSizeDp = GlassConfig.tabIconSizeDp < 0
+                    ? Math.max(20, Math.min(Math.round(24f * scale), 32))
+                    : Math.max(16, Math.min(GlassConfig.tabIconSizeDp, 40));
             int iconSize = Math.round(iconSizeDp * den);
             float labelSp = Math.max(8f, Math.min(
                     16f, 11f * iconSizeDp / 28f));
             int labelGap = Math.round(1f * den);
             int minHeight = mode == 0 ? 0 : Math.round(44f * den);
             ViewGroup tabsRow = (ViewGroup) row;
+            // The droplet is sized from the tab it sits on, so filling the
+            // bar with the tabs is what makes the droplet follow the bar
+            // height instead of the icon size. Falls back to wrapping when
+            // the content would not fit in the chosen bar height.
+            int barHeight = tabBar.getLayoutParams() != null
+                    ? tabBar.getLayoutParams().height : 0;
+            int innerHeight = barHeight > 0
+                    ? barHeight - tabBar.getPaddingTop()
+                            - tabBar.getPaddingBottom()
+                    : 0;
+            int tabPadV = Math.round(2f * den);
+            int contentHeight = tabPadV * 2
+                    + (mode == 2 ? 0 : iconSize)
+                    + (mode == 1 ? 0
+                            : Math.round(labelSp * den * 1.35f)
+                            + (mode == 0 ? labelGap : 0));
+            boolean fill = innerHeight > 0 && contentHeight <= innerHeight;
+            if (innerHeight > 0) {
+                ViewGroup.LayoutParams rlp = row.getLayoutParams();
+                if (rlp != null && rlp.height != innerHeight) {
+                    rlp.height = innerHeight;
+                    row.setLayoutParams(rlp);
+                }
+                if (tabsRow instanceof android.widget.LinearLayout
+                        && ((android.widget.LinearLayout) tabsRow).getGravity()
+                        != android.view.Gravity.CENTER_VERTICAL) {
+                    ((android.widget.LinearLayout) tabsRow).setGravity(
+                            android.view.Gravity.CENTER_VERTICAL);
+                }
+            }
             for (int i = 0; i < tabsRow.getChildCount(); i++) {
                 View child = tabsRow.getChildAt(i);
                 if (!(child instanceof android.widget.LinearLayout)) {
@@ -919,10 +1001,19 @@ final class LiquidGlassInstaller {
                 android.widget.LinearLayout tab =
                         (android.widget.LinearLayout) child;
                 tab.setPadding(tab.getPaddingLeft(),
-                        Math.round(2f * den),
+                        tabPadV,
                         tab.getPaddingRight(),
-                        Math.round(2f * den));
+                        tabPadV);
                 tab.setMinimumHeight(minHeight);
+                ViewGroup.LayoutParams tlp = tab.getLayoutParams();
+                if (tlp instanceof android.widget.LinearLayout.LayoutParams) {
+                    int want = fill ? ViewGroup.LayoutParams.MATCH_PARENT
+                            : ViewGroup.LayoutParams.WRAP_CONTENT;
+                    if (tlp.height != want) {
+                        tlp.height = want;
+                        tab.setLayoutParams(tlp);
+                    }
+                }
                 for (int j = 0; j < tab.getChildCount(); j++) {
                     View c = tab.getChildAt(j);
                     if (c instanceof android.widget.ImageView) {
@@ -1094,6 +1185,7 @@ final class LiquidGlassInstaller {
                     break;
             }
             int margin = Math.max(0, (parentWidth - target) / 2);
+            sBarBaseWidthPx = target;
             float den = sDensity > 0 ? sDensity
                     : host.getResources().getDisplayMetrics().density;
             int extraLeft = resolveBarMargin(GlassConfig.barMarginLeftDp,
@@ -1175,15 +1267,6 @@ final class LiquidGlassInstaller {
             }
             float den = sDensity > 0 ? sDensity : 3f;
             int hDp = GlassConfig.barHeightDp;
-            FrameLayout.LayoutParams blp =
-                    (FrameLayout.LayoutParams) barV.getLayoutParams();
-            blp.height = hDp <= 0
-                    ? ViewGroup.LayoutParams.WRAP_CONTENT
-                    : Math.round(hDp * den);
-            barV.setLayoutParams(blp);
-
-            centerTabsRow((ViewGroup) barV);
-            tuneTabBarMetrics((ViewGroup) barV);
 
             int off = Math.max(0, GlassConfig.barOffsetDp);
             host.setPadding(host.getPaddingLeft(), host.getPaddingTop(),
@@ -1191,6 +1274,17 @@ final class LiquidGlassInstaller {
                             + Math.round(off * den));
 
             applyBarSideMargins(host);
+
+            FrameLayout.LayoutParams blp =
+                    (FrameLayout.LayoutParams) barV.getLayoutParams();
+            blp.height = hDp <= 0
+                    ? autoBarHeightPx(barV, den)
+                    : Math.round(hDp * den);
+            barV.setLayoutParams(blp);
+
+            centerTabsRow((ViewGroup) barV);
+            tuneTabBarMetrics((ViewGroup) barV);
+
             boolean tabLayoutChanged = applyTabWidths();
 
             host.requestLayout();
