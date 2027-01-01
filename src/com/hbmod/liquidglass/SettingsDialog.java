@@ -333,6 +333,34 @@ final class SettingsDialog {
                     }
                 }));
         box.addView(divider(act, p, den));
+        final View iconSizeDivider = divider(act, p, den);
+        final View iconSizeSlider = sliderRow(act, "图标大小",
+                Math.max(16, Math.min(GlassConfig.tabIconSizeDp, 40)) + "dp",
+                24,
+                Math.max(0, Math.min(GlassConfig.tabIconSizeDp - 16, 24)),
+                12, p, den, new OnSlide() {
+                    @Override
+                    public String onSlide(int progress) {
+                        GlassConfig.tabIconSizeDp = progress + 16;
+                        persistAndRefresh(act);
+                        return GlassConfig.tabIconSizeDp + "dp";
+                    }
+                });
+        box.addView(tabIconModeRow(act, p, den, new Runnable() {
+            @Override
+            public void run() {
+                boolean hide = GlassConfig.tabIconMode == 2;
+                iconSizeDivider.setVisibility(hide ? View.GONE : View.VISIBLE);
+                iconSizeSlider.setVisibility(hide ? View.GONE : View.VISIBLE);
+            }
+        }));
+        box.addView(iconSizeDivider);
+        box.addView(iconSizeSlider);
+        iconSizeDivider.setVisibility(
+                GlassConfig.tabIconMode == 2 ? View.GONE : View.VISIBLE);
+        iconSizeSlider.setVisibility(
+                GlassConfig.tabIconMode == 2 ? View.GONE : View.VISIBLE);
+        box.addView(divider(act, p, den));
         box.addView(switchRow(act, "加长选中 Tab",
                 "隐藏标签后选中项加长，底栏随可见数量收缩；建议隐藏加号后使用",
                 GlassConfig.fitVisibleTabs, p, den,
@@ -648,6 +676,63 @@ final class SettingsDialog {
         });
         toggleRow.addView(toggle);
         box.addView(toggleRow);
+    }
+
+    private static final int[] TAB_ICON_MODE_VALUES = {0, 1, 2};
+
+    private static View tabIconModeRow(final Activity act, final Palette p,
+                                       final float den, final Runnable onPick) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(den, 16), dp(den, 14), dp(den, 16), dp(den, 14));
+        TextView label = new TextView(act);
+        label.setText("图标样式");
+        label.setTextSize(15f);
+        label.setTextColor(p.textPrimary);
+        row.addView(label);
+        LinearLayout chips = new LinearLayout(act);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(0, dp(den, 10), 0, 0);
+        final String[] names = {"图标+文字", "仅图标", "仅文字"};
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            TextView chip = new TextView(act);
+            chip.setText(names[i]);
+            chip.setTextSize(13f);
+            chip.setTextColor(p.textPrimary);
+            chip.setPadding(dp(den, 12), dp(den, 6), dp(den, 12), dp(den, 6));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            cp.rightMargin = dp(den, 8);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    GlassConfig.tabIconMode = TAB_ICON_MODE_VALUES[idx];
+                    persistAndRefresh(act);
+                    markTabIconModes(chips, p, den);
+                    onPick.run();
+                }
+            });
+            chips.addView(chip, cp);
+        }
+        markTabIconModes(chips, p, den);
+        row.addView(chips);
+        return row;
+    }
+
+    private static void markTabIconModes(LinearLayout chips, Palette p,
+                                         float den) {
+        for (int i = 0; i < chips.getChildCount(); i++) {
+            View c = chips.getChildAt(i);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setCornerRadius(dp(den, 14));
+            boolean selected = TAB_ICON_MODE_VALUES[i] == GlassConfig.tabIconMode;
+            gd.setColor(selected ? (p.night ? 0x334A93FF : 0x142B7FFF)
+                    : Color.TRANSPARENT);
+            gd.setStroke(dp(den, 1), selected ? p.accent : p.hairline);
+            c.setBackground(gd);
+        }
     }
 
     private static View widthModeRow(final Activity act, final Palette p,

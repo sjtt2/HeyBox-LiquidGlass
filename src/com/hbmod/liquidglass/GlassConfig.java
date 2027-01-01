@@ -36,6 +36,10 @@ final class GlassConfig {
     static volatile int barMarginRightDp = -1;
     /** tab item width scale, percent of the equal-split default (50-150) */
     static volatile int tabWidthPct = 100;
+    /** tab content mode: 0 = icon + label, 1 = icon only, 2 = label only */
+    static volatile int tabIconMode = 0;
+    /** tab icon size in dp (16-40) */
+    static volatile int tabIconSizeDp = 28;
     static volatile boolean fitVisibleTabs = false;
     /** bottom bar shape: 0 = auto (odd tabs -> circle), 1 = classic centered
      *  plus, 2 = circular plus button on the right */
@@ -133,6 +137,8 @@ final class GlassConfig {
             barMarginLeftDp = p.getInt("barMarginLeftDp", -1);
             barMarginRightDp = p.getInt("barMarginRightDp", -1);
             tabWidthPct = p.getInt("tabWidthPct", tabWidthPct);
+            tabIconMode = p.getInt("tabIconMode", 0);
+            tabIconSizeDp = p.getInt("tabIconSizeDp", 28);
             fitVisibleTabs = p.getBoolean("fitVisibleTabs", false);
             barLayoutMode = p.getInt("barLayoutMode", barLayoutMode);
             glassRefractionPct = p.getInt("glassRefractionPct", glassRefractionPct);
@@ -176,6 +182,8 @@ final class GlassConfig {
             e.putInt("barMarginLeftDp", barMarginLeftDp);
             e.putInt("barMarginRightDp", barMarginRightDp);
             e.putInt("tabWidthPct", tabWidthPct);
+            e.putInt("tabIconMode", tabIconMode);
+            e.putInt("tabIconSizeDp", tabIconSizeDp);
             e.putBoolean("fitVisibleTabs", fitVisibleTabs);
             e.putInt("barLayoutMode", barLayoutMode);
             e.putInt("glassRefractionPct", glassRefractionPct);
@@ -212,6 +220,8 @@ final class GlassConfig {
         barMarginLeftDp = -1;
         barMarginRightDp = -1;
         tabWidthPct = 100;
+        tabIconMode = 0;
+        tabIconSizeDp = 28;
         fitVisibleTabs = false;
         barLayoutMode = 0;
         glassRefractionPct = 100;

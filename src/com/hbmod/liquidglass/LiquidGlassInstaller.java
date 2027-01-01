@@ -903,6 +903,13 @@ final class LiquidGlassInstaller {
             if (!(row instanceof ViewGroup)) {
                 return;
             }
+            int mode = Math.max(0, Math.min(GlassConfig.tabIconMode, 2));
+            int iconSizeDp = Math.max(16, Math.min(GlassConfig.tabIconSizeDp, 40));
+            int iconSize = Math.round(iconSizeDp * den);
+            float labelSp = Math.max(8f, Math.min(
+                    16f, 11f * iconSizeDp / 28f));
+            int labelGap = Math.round(1f * den);
+            int minHeight = mode == 0 ? 0 : Math.round(44f * den);
             ViewGroup tabsRow = (ViewGroup) row;
             for (int i = 0; i < tabsRow.getChildCount(); i++) {
                 View child = tabsRow.getChildAt(i);
@@ -915,8 +922,7 @@ final class LiquidGlassInstaller {
                         Math.round(2f * den),
                         tab.getPaddingRight(),
                         Math.round(2f * den));
-                int iconSize = Math.round(28f * den);
-                int labelGap = Math.round(1f * den);
+                tab.setMinimumHeight(minHeight);
                 for (int j = 0; j < tab.getChildCount(); j++) {
                     View c = tab.getChildAt(j);
                     if (c instanceof android.widget.ImageView) {
@@ -924,14 +930,16 @@ final class LiquidGlassInstaller {
                         lp.width = iconSize;
                         lp.height = iconSize;
                         c.setLayoutParams(lp);
+                        c.setVisibility(mode == 2 ? View.GONE : View.VISIBLE);
                     } else if (c instanceof android.widget.TextView) {
                         android.widget.TextView label =
                                 (android.widget.TextView) c;
-                        label.setTextSize(11f);
+                        label.setTextSize(mode == 2 ? 12f : labelSp);
+                        label.setVisibility(mode == 1 ? View.GONE : View.VISIBLE);
                         ViewGroup.LayoutParams lp = label.getLayoutParams();
                         if (lp instanceof android.widget.LinearLayout.LayoutParams) {
                             ((android.widget.LinearLayout.LayoutParams) lp)
-                                    .topMargin = labelGap;
+                                    .topMargin = mode == 0 ? labelGap : 0;
                             label.setLayoutParams(lp);
                         }
                     }
@@ -1175,6 +1183,7 @@ final class LiquidGlassInstaller {
             barV.setLayoutParams(blp);
 
             centerTabsRow((ViewGroup) barV);
+            tuneTabBarMetrics((ViewGroup) barV);
 
             int off = Math.max(0, GlassConfig.barOffsetDp);
             host.setPadding(host.getPaddingLeft(), host.getPaddingTop(),
