@@ -128,4 +128,16 @@ public class HeyBoxLiquidGlassModule extends XposedModule {
             return null;
         }
     }
+
+    static android.content.pm.ApplicationInfo moduleApplicationInfo() {
+        HeyBoxLiquidGlassModule self = sSelf;
+        if (self == null) {
+            return null;
+        }
+        try {
+            return self.getModuleApplicationInfo();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 }

@@ -5,7 +5,9 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -21,6 +23,7 @@ import android.view.WindowManager;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -175,6 +178,50 @@ final class SettingsDialog {
             }
         });
         content.addView(reset, rp);
+
+        View about = buildAboutEntry(act, p, den);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        ap.topMargin = dp(den, 12);
+        content.addView(about, ap);
+    }
+
+    private static View buildAboutEntry(final Activity act,
+                                        final Palette p, float den) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(den, 16), dp(den, 14), dp(den, 12), dp(den, 14));
+        row.setBackground(clickable(p, dp(den, 12), p.card));
+
+        TextView t = new TextView(act);
+        t.setText("关于");
+        t.setTextSize(15f);
+        t.setTextColor(p.textPrimary);
+        row.addView(t, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView ver = new TextView(act);
+        ver.setText("v" + ModuleInfo.versionName(act));
+        ver.setTextSize(13f);
+        ver.setTextColor(p.textSecondary);
+        row.addView(ver);
+
+        TextView chevron = new TextView(act);
+        chevron.setText("›");
+        chevron.setTextSize(18f);
+        chevron.setTextColor(p.textSecondary);
+        chevron.setPadding(dp(den, 8), 0, 0, 0);
+        row.addView(chevron);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                AboutSheet.show(act);
+            }
+        });
+        return row;
     }
 
     private static View buildEffectEntry(final Activity act, final Palette p,
@@ -317,6 +364,7 @@ final class SettingsDialog {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(den, 12), 0, 0);
         final View[] rings = new View[presets.length];
+        final FrameLayout noneHolder = new FrameLayout(act);
         for (int i = 0; i < presets.length; i++) {
             final int idx = i;
             FrameLayout holder = new FrameLayout(act);
@@ -338,12 +386,46 @@ final class SettingsDialog {
                 public void onClick(View v) {
                     setPreset(isDark, presets[idx]);
                     persistAndRefresh(act);
-                    markSelection(rings, presets, isDark, p, den);
+                    markSelection(rings, presets, noneHolder, isDark, p, den);
                 }
             });
             row.addView(holder, hp);
             rings[i] = holder;
         }
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                dp(den, 40), dp(den, 40));
+        np.rightMargin = dp(den, 12);
+        View noneFill = new View(act) {
+            private final Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(Canvas c) {
+                float w = getWidth();
+                float h = getHeight();
+                float cx = w / 2f;
+                float cy = h / 2f;
+                float r = Math.min(w, h) / 2f - dp(den, 1);
+                pt.setStyle(Paint.Style.STROKE);
+                pt.setStrokeWidth(dp(den, 1));
+                pt.setColor(p.hairline);
+                c.drawCircle(cx, cy, r, pt);
+                pt.setStrokeWidth(Math.max(dp(den, 1), Math.round(den * 1.5f)));
+                pt.setColor(p.textSecondary);
+                float d = r * 0.45f;
+                c.drawLine(cx - d, cy + d, cx + d, cy - d, pt);
+            }
+        };
+        noneHolder.addView(noneFill, new FrameLayout.LayoutParams(
+                dp(den, 28), dp(den, 28), Gravity.CENTER));
+        noneHolder.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setNoTint(isDark, true);
+                persistAndRefresh(act);
+                markSelection(rings, presets, noneHolder, isDark, p, den);
+            }
+        });
+        row.addView(noneHolder, np);
 
         TextView more = new TextView(act);
         more.setText("+");
@@ -364,7 +446,7 @@ final class SettingsDialog {
                     public void onPick(int color) {
                         setPreset(isDark, color);
                         persistAndRefresh(act);
-                        markSelection(rings, presets, isDark, p, den);
+                        markSelection(rings, presets, noneHolder, isDark, p, den);
                     }
                 });
             }
@@ -372,13 +454,21 @@ final class SettingsDialog {
         row.addView(more, new LinearLayout.LayoutParams(
                 dp(den, 40), dp(den, 40)));
 
-        markSelection(rings, presets, isDark, p, den);
-        group.addView(row);
+        markSelection(rings, presets, noneHolder, isDark, p, den);
+        HorizontalScrollView strip = new HorizontalScrollView(act);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        strip.addView(row, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        group.addView(strip, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addView(group);
 
         card.addView(divider(act, p, den));
         card.addView(sliderRow(act, "不透明度", currentOpacityText(isDark), 85,
-                opacityToProgress(isDark), isDark ? 46 : 54, p, den,
+                opacityToProgress(isDark), 40, p, den,
                 new OnSlide() {
                     @Override
                     public String onSlide(int progress) {
@@ -651,15 +741,25 @@ final class SettingsDialog {
     }
 
     private static void markSelection(View[] rings, int[] presets,
-                                      boolean isDark, Palette p, float den) {
+                                      View noneRing, boolean isDark,
+                                      Palette p, float den) {
         int current = isDark ? GlassConfig.darkColor : GlassConfig.lightColor;
+        boolean noTint = isDark ? GlassConfig.darkNoTint : GlassConfig.lightNoTint;
         for (int i = 0; i < rings.length; i++) {
-            boolean selected = (presets[i] & 0xFFFFFF) == (current & 0xFFFFFF);
+            boolean selected = !noTint
+                    && (presets[i] & 0xFFFFFF) == (current & 0xFFFFFF);
             GradientDrawable ring = new GradientDrawable();
             ring.setShape(GradientDrawable.OVAL);
             ring.setColor(Color.TRANSPARENT);
             ring.setStroke(dp(den, 2), selected ? p.accent : Color.TRANSPARENT);
             rings[i].setBackground(ring);
+        }
+        if (noneRing != null) {
+            GradientDrawable ring = new GradientDrawable();
+            ring.setShape(GradientDrawable.OVAL);
+            ring.setColor(Color.TRANSPARENT);
+            ring.setStroke(dp(den, 2), noTint ? p.accent : Color.TRANSPARENT);
+            noneRing.setBackground(ring);
         }
     }
 
@@ -787,8 +887,18 @@ final class SettingsDialog {
     private static void setPreset(boolean dark, int color) {
         if (dark) {
             GlassConfig.darkColor = color;
+            GlassConfig.darkNoTint = false;
         } else {
             GlassConfig.lightColor = color;
+            GlassConfig.lightNoTint = false;
+        }
+    }
+
+    private static void setNoTint(boolean dark, boolean noTint) {
+        if (dark) {
+            GlassConfig.darkNoTint = noTint;
+        } else {
+            GlassConfig.lightNoTint = noTint;
         }
     }
 

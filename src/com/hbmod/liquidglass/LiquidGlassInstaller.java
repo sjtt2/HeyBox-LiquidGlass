@@ -111,6 +111,10 @@ final class LiquidGlassInstaller {
                 ? root.indexOfChild(videoFull)
                 : root.getChildCount();
         root.addView(host, insertAt, hostLp);
+        try {
+            root.setClipChildren(false);
+        } catch (Throwable ignored) {
+        }
         sHostRef = host;
         applyBarSideMargins(host);
 
@@ -336,6 +340,12 @@ final class LiquidGlassInstaller {
         v.setBevelWidth(bv * den);
         v.setDispersionStrength(ds);
         v.setBlurAmount(bl);
+        v.setRefractionFalloff(
+                clampPct(GlassConfig.glassFalloffTenths, 40) / 10f);
+        v.setRefractionNoFold(GlassConfig.glassNoFold);
+        v.setRefractionOutward(GlassConfig.glassOutward);
+        v.setAdaptiveLensScale(GlassConfig.glassAdaptiveLens);
+        v.setPressScale(Math.max(50, Math.min(GlassConfig.glassPressScalePct, 150)) / 100f);
         v.setEnableSensorHighlight(GlassConfig.glassSensorHighlight);
         v.setMaterial(GlassConfig.glassMaterial == 1
                 ? com.example.liquidglass.GlassMaterial.CLEAR
@@ -487,6 +497,7 @@ final class LiquidGlassInstaller {
             sCenterRefStatic = null;
             final com.example.liquidglass.LiquidGlassTabBar tabBar =
                     new com.example.liquidglass.LiquidGlassTabBar(activity, null, 0);
+            replaceDroplet(activity, tabBar);
             sTabBarRef = new java.lang.ref.WeakReference<>(tabBar);
             resetWidthAnimState();
 
@@ -517,6 +528,10 @@ final class LiquidGlassInstaller {
             tabBar.setTabs(items);
             insertCenterGap(activity, tabBar);
             tabBar.setCornerRadius(999f);
+            tabBar.setClipChildren(false);
+            tabBar.setClipToPadding(false);
+            host.setClipChildren(false);
+            host.setClipToPadding(false);
             // Theme following is driven by us (app skin probe), not by the
             // library's built-in luminance meter which is unreliable here.
             tabBar.setEnableAdaptiveTint(false);
@@ -1223,6 +1238,15 @@ final class LiquidGlassInstaller {
             sDropletSizeAnimator.cancel();
             sDropletSizeAnimator = null;
         }
+        if (sDropletPressAnimator != null) {
+            sDropletPressAnimator.cancel();
+            sDropletPressAnimator = null;
+        }
+        if (sDropletSettleAnimator != null) {
+            sDropletSettleAnimator.cancel();
+            sDropletSettleAnimator = null;
+        }
+        sTabDragging = false;
         sBarTargetWidth = Integer.MIN_VALUE;
         sBarTargetLeft = Integer.MIN_VALUE;
         sBarTargetGravity = Integer.MIN_VALUE;
@@ -1949,36 +1973,72 @@ final class LiquidGlassInstaller {
                     down[1] = event.getY();
                     selectedBefore[0] = tabBar.getSelectedIndex();
                     moved[0] = false;
+                    sTabDragging = false;
+                    View droplet = findDroplet(tabBar);
+                    if (droplet != null) {
+                        cancelTabDropletAnims(tabBar, droplet);
+                        animateDropletPress(droplet, currentPressScale(), 150L);
+                    }
+                    return false;
                 } else if (action == android.view.MotionEvent.ACTION_MOVE) {
                     float slop = android.view.ViewConfiguration.get(view.getContext())
                             .getScaledTouchSlop();
                     float dx = event.getX() - down[0];
                     float dy = event.getY() - down[1];
-                    moved[0] = moved[0] || dx * dx + dy * dy > slop * slop;
+                    boolean nowMoved = moved[0] || dx * dx + dy * dy > slop * slop;
+                    if (!nowMoved) {
+                        return false;
+                    }
+                    moved[0] = true;
+                    sTabDragging = true;
+                    setUpstreamDragging(tabBar, true);
+                    dragDropletFollow(tabBar, event.getX());
+                    return true;
                 } else if (action == android.view.MotionEvent.ACTION_UP) {
+                    View droplet = findDroplet(tabBar);
+                    if (droplet == null) {
+                        return true;
+                    }
+                    int before = selectedBefore[0];
+                    float startX = droplet.getTranslationX();
+                    float startY = droplet.getTranslationY();
+                    float startSX = droplet.getScaleX();
+                    float startSY = droplet.getScaleY();
+                    if (sDropletPressAnimator != null) {
+                        sDropletPressAnimator.cancel();
+                        sDropletPressAnimator = null;
+                    }
+                    int curSel = tabBar.getSelectedIndex();
+                    int strictTap = moved[0] ? -1 : findTabIndexAt(tabBar, event.getX());
+                    int target;
                     if (moved[0]) {
-                        int near = nearestTabIndex(tabBar);
-                        if (near >= 0) {
-                            prepareSelectionLayout(tabBar, near);
-                        }
+                        target = nearestTabIndexOfDroplet(tabBar, droplet);
                     } else {
-                        int target = findTabIndexAt(tabBar, event.getX());
-                        if (target >= 0) {
-                            prepareSelectionLayout(tabBar, target);
-                        }
-                        final int before = selectedBefore[0];
+                        target = findTabIndexAtCompat(tabBar, event.getX());
+                    }
+                    if (target < 0) {
+                        target = curSel;
+                    }
+                    boolean changed = target != curSel;
+                    if (changed) {
+                        prepareSelectionLayout(tabBar, target);
+                        invokeTabSelect(tabBar, target, false);
+                    }
+                    sTabDragging = false;
+                    setUpstreamDragging(tabBar, false);
+                    startDropletSettle(tabBar, droplet, target, startX, startY,
+                            startSX, startSY);
+                    if (!moved[0] && strictTap >= 0 && target == before
+                            && target == tabBar.getSelectedIndex()
+                            && target < buttons.size()) {
+                        final int tapTarget = target;
                         tabBar.post(() -> {
                             try {
-                                // Forward the tap the glass bar swallowed and
-                                // let the app decide what a re-tap means: the
-                                // old-style layout renames its tabs, so any
-                                // title whitelist here silently drops refresh
-                                // on whichever skin it was not written for.
-                                if (target != before || target != tabBar.getSelectedIndex()
-                                        || target < 0 || target >= buttons.size()) {
+                                if (tapTarget != tabBar.getSelectedIndex()) {
                                     return;
                                 }
-                                android.widget.RadioButton button = buttons.get(target);
+                                android.widget.RadioButton button =
+                                        buttons.get(tapTarget);
                                 if (button != null) {
                                     button.performClick();
                                 }
@@ -1988,14 +2048,515 @@ final class LiquidGlassInstaller {
                             }
                         });
                     }
+                    return true;
                 } else if (action == android.view.MotionEvent.ACTION_CANCEL) {
                     moved[0] = false;
+                    sTabDragging = false;
+                    setUpstreamDragging(tabBar, false);
+                    View droplet = findDroplet(tabBar);
+                    if (droplet != null) {
+                        float startX = droplet.getTranslationX();
+                        float startY = droplet.getTranslationY();
+                        float startSX = droplet.getScaleX();
+                        float startSY = droplet.getScaleY();
+                        if (sDropletPressAnimator != null) {
+                            sDropletPressAnimator.cancel();
+                            sDropletPressAnimator = null;
+                        }
+                        startDropletSettle(tabBar, droplet,
+                                tabBar.getSelectedIndex(), startX, startY,
+                                startSX, startSY);
+                    }
+                    return true;
                 }
             } catch (Throwable t) {
                 HeyBoxLiquidGlassModule.logErr("repeat tab touch failed", t);
             }
             return false;
         });
+    }
+
+    private static float currentPressScale() {
+        int pct = Math.max(50, Math.min(GlassConfig.glassPressScalePct, 150));
+        return pct / 100f;
+    }
+
+    private static void cancelTabDropletAnims(
+            com.example.liquidglass.LiquidGlassTabBar tabBar, View droplet) {
+        boolean snap = false;
+        if (sDropletPressAnimator != null) {
+            sDropletPressAnimator.cancel();
+            sDropletPressAnimator = null;
+        }
+        if (sDropletSettleAnimator != null) {
+            sDropletSettleAnimator.cancel();
+            sDropletSettleAnimator = null;
+            snap = true;
+        }
+        android.animation.ValueAnimator up = getUpstreamSettle(tabBar);
+        if (up != null && up.isRunning()) {
+            up.cancel();
+            snap = true;
+        }
+        if (snap) {
+            droplet.setScaleX(1f);
+            droplet.setScaleY(1f);
+            invokeSyncDroplet(tabBar);
+        }
+    }
+
+    private static void animateDropletPress(final View droplet,
+                                            float target, long duration) {
+        if (sDropletPressAnimator != null) {
+            sDropletPressAnimator.cancel();
+            sDropletPressAnimator = null;
+        }
+        final float fromX = droplet.getScaleX();
+        final float fromY = droplet.getScaleY();
+        if (Math.abs(fromX - target) < 0.002f
+                && Math.abs(fromY - target) < 0.002f) {
+            droplet.setScaleX(target);
+            droplet.setScaleY(target);
+            return;
+        }
+        final android.animation.ValueAnimator anim =
+                android.animation.ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(duration);
+        anim.setInterpolator(
+                new android.view.animation.DecelerateInterpolator(1.8f));
+        anim.addUpdateListener(a -> {
+            float t = (Float) a.getAnimatedValue();
+            droplet.setScaleX(fromX + (target - fromX) * t);
+            droplet.setScaleY(fromY + (target - fromY) * t);
+        });
+        anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator a) {
+                if (sDropletPressAnimator == anim) {
+                    sDropletPressAnimator = null;
+                }
+            }
+        });
+        sDropletPressAnimator = anim;
+        anim.start();
+    }
+
+    private static void dragDropletFollow(
+            com.example.liquidglass.LiquidGlassTabBar tabBar, float x) {
+        try {
+            View droplet = findDroplet(tabBar);
+            if (droplet == null || droplet.getWidth() <= 0) {
+                return;
+            }
+            float rowW = dropletRowWidth(tabBar);
+            if (rowW <= 0f) {
+                return;
+            }
+            float w = droplet.getWidth();
+            float local = x - tabBar.getPaddingLeft() - w / 2f;
+            float bulge = (droplet.getScaleX() - 1f) * w * 0.5f;
+            float min = bulge;
+            float max = rowW - w - bulge;
+            if (min <= max) {
+                local = Math.max(min, Math.min(local, max));
+            } else {
+                local = (rowW - w) / 2f;
+            }
+            droplet.setTranslationX(local);
+            droplet.invalidate();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void startDropletSettle(
+            final com.example.liquidglass.LiquidGlassTabBar tabBar,
+            final View droplet, int targetIndex,
+            float startX, float startY, float startSX, float startSY) {
+        try {
+            if (sDropletSettleAnimator != null) {
+                sDropletSettleAnimator.cancel();
+                sDropletSettleAnimator = null;
+            }
+            float[] tp = dropletRestPos(tabBar, targetIndex);
+            if (tp == null) {
+                droplet.setScaleX(1f);
+                droplet.setScaleY(1f);
+                invokeSyncDroplet(tabBar);
+                return;
+            }
+            final float targetX = tp[0];
+            final float targetY = tp[1];
+            final float dist = targetX - startX;
+            final float dy = targetY - startY;
+            final boolean travel = Math.abs(dist) > 0.5f || Math.abs(dy) > 0.5f;
+            float tabW = dropletTabWidth(tabBar, targetIndex);
+            if (tabW <= 0f) {
+                tabW = Math.max(1f, droplet.getWidth());
+            }
+            final float stretch = travel
+                    ? 0.22f * Math.min(1f, Math.abs(dist) / (tabW * 3f)) : 0f;
+            final long duration = travel ? FIT_ANIM_MS : 240L;
+            droplet.setTranslationX(startX);
+            droplet.setTranslationY(startY);
+            droplet.setScaleX(startSX);
+            droplet.setScaleY(startSY);
+            final android.animation.ValueAnimator anim =
+                    android.animation.ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(duration);
+            final android.view.animation.OvershootInterpolator over =
+                    new android.view.animation.OvershootInterpolator(
+                            FIT_ANIM_TENSION);
+            final android.view.animation.OvershootInterpolator relOver =
+                    new android.view.animation.OvershootInterpolator(1.0f);
+            final android.animation.ValueAnimator[] self =
+                    new android.animation.ValueAnimator[1];
+            anim.addUpdateListener(a -> {
+                if (getUpstreamSettle(tabBar) != self[0]) {
+                    anim.cancel();
+                    return;
+                }
+                float t = (Float) a.getAnimatedValue();
+                float e = relOver.getInterpolation(Math.min(1f, t * 1.6f));
+                float baseX = 1f + (startSX - 1f) * (1f - e);
+                float baseY = 1f + (startSY - 1f) * (1f - e);
+                float s = travel
+                        ? (float) Math.sin(Math.PI * Math.min(t * 1.15f, 1f))
+                        : 0f;
+                float sx = baseX * (1f + stretch * s);
+                float sy = baseY * (1f - stretch * 0.55f * s);
+                float eased = over.getInterpolation(t);
+                float tx = startX + dist * eased;
+                float ty = startY + dy * eased;
+                if (travel) {
+                    float w = droplet.getWidth();
+                    float rowW = dropletRowWidth(tabBar);
+                    float bulge = (sx - 1f) * w * 0.5f;
+                    if (rowW > 0f && w > 0f) {
+                        float minX = bulge;
+                        float maxX = rowW - w - bulge;
+                        if (minX <= maxX) {
+                            tx = Math.max(minX, Math.min(tx, maxX));
+                        } else {
+                            tx = (rowW - w) / 2f;
+                        }
+                    }
+                }
+                droplet.setScaleX(sx);
+                droplet.setScaleY(sy);
+                droplet.setTranslationX(tx);
+                droplet.setTranslationY(ty);
+                droplet.invalidate();
+            });
+            anim.addListener(new android.animation.AnimatorListenerAdapter() {
+                private boolean cancelled;
+
+                @Override
+                public void onAnimationCancel(android.animation.Animator a) {
+                    cancelled = true;
+                }
+
+                @Override
+                public void onAnimationEnd(android.animation.Animator a) {
+                    if (sDropletSettleAnimator == anim) {
+                        sDropletSettleAnimator = null;
+                    }
+                    if (getUpstreamSettle(tabBar) == anim) {
+                        setUpstreamSettle(tabBar, null);
+                    }
+                    if (cancelled) {
+                        return;
+                    }
+                    droplet.setScaleX(1f);
+                    droplet.setScaleY(1f);
+                    invokeSyncDroplet(tabBar);
+                }
+            });
+            self[0] = anim;
+            sDropletSettleAnimator = anim;
+            setUpstreamSettle(tabBar, anim);
+            anim.start();
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("droplet settle failed", t);
+            try {
+                droplet.setScaleX(1f);
+                droplet.setScaleY(1f);
+                invokeSyncDroplet(tabBar);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static int nearestTabIndexOfDroplet(
+            com.example.liquidglass.LiquidGlassTabBar tabBar, View droplet) {
+        try {
+            if (tabBar.getChildCount() <= 0
+                    || !(tabBar.getChildAt(0) instanceof ViewGroup)) {
+                return tabBar.getSelectedIndex();
+            }
+            ViewGroup row = (ViewGroup) tabBar.getChildAt(0);
+            float centerX = droplet.getTranslationX() + droplet.getWidth() / 2f;
+            int best = tabBar.getSelectedIndex();
+            float bestDist = Float.MAX_VALUE;
+            int index = 0;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (!(child instanceof android.widget.LinearLayout)) {
+                    continue;
+                }
+                float tabCenter = child.getLeft() + child.getWidth() / 2f;
+                float d = Math.abs(tabCenter - centerX);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = index;
+                }
+                index++;
+            }
+            return best;
+        } catch (Throwable ignored) {
+            return tabBar.getSelectedIndex();
+        }
+    }
+
+    private static int findTabIndexAtCompat(
+            com.example.liquidglass.LiquidGlassTabBar tabBar, float x) {
+        try {
+            if (tabBar.getChildCount() <= 0
+                    || !(tabBar.getChildAt(0) instanceof ViewGroup)) {
+                return -1;
+            }
+            ViewGroup row = (ViewGroup) tabBar.getChildAt(0);
+            float local = x - row.getLeft();
+            int index = 0;
+            int count = 0;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (!(child instanceof android.widget.LinearLayout)) {
+                    continue;
+                }
+                if (local < child.getRight()) {
+                    return index;
+                }
+                index++;
+                count++;
+            }
+            return count > 0 ? count - 1 : -1;
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static View tabViewAtIndex(
+            com.example.liquidglass.LiquidGlassTabBar tabBar, int index) {
+        try {
+            if (tabBar.getChildCount() <= 0
+                    || !(tabBar.getChildAt(0) instanceof ViewGroup)) {
+                return null;
+            }
+            ViewGroup row = (ViewGroup) tabBar.getChildAt(0);
+            int n = 0;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (!(child instanceof android.widget.LinearLayout)) {
+                    continue;
+                }
+                if (n == index) {
+                    return child;
+                }
+                n++;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static float[] dropletRestPos(
+            com.example.liquidglass.LiquidGlassTabBar tabBar, int index) {
+        try {
+            if (tabBar.getChildCount() <= 0) {
+                return null;
+            }
+            View row = tabBar.getChildAt(0);
+            View tab = tabViewAtIndex(tabBar, index);
+            if (row == null || tab == null) {
+                return null;
+            }
+            float x = row.getLeft() + tab.getLeft() - tabBar.getPaddingLeft();
+            float y = row.getTop() + tab.getTop() - tabBar.getPaddingTop();
+            return new float[]{x, y};
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static float dropletTabWidth(
+            com.example.liquidglass.LiquidGlassTabBar tabBar, int index) {
+        View tab = tabViewAtIndex(tabBar, index);
+        return tab == null ? 0f : tab.getWidth();
+    }
+
+    private static float dropletRowWidth(
+            com.example.liquidglass.LiquidGlassTabBar tabBar) {
+        try {
+            if (tabBar.getChildCount() > 0) {
+                View row = tabBar.getChildAt(0);
+                if (row != null && row.getWidth() > 0) {
+                    return row.getWidth();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return tabBar.getWidth();
+    }
+
+    private static volatile java.lang.reflect.Method sTabSelectMethod;
+    private static volatile java.lang.reflect.Method sTabSyncMethod;
+    private static volatile java.lang.reflect.Field sTabSettleField;
+    private static volatile java.lang.reflect.Field sTabDraggingField;
+    private static volatile java.lang.reflect.Field sTabDropletField;
+    private static volatile boolean sTabReflectInit;
+
+    private static void initTabBarReflection() {
+        if (sTabReflectInit) {
+            return;
+        }
+        sTabReflectInit = true;
+        try {
+            Class<com.example.liquidglass.LiquidGlassTabBar> c =
+                    com.example.liquidglass.LiquidGlassTabBar.class;
+            java.lang.reflect.Method m = c.getDeclaredMethod(
+                    "selectTab", int.class, boolean.class);
+            m.setAccessible(true);
+            sTabSelectMethod = m;
+            java.lang.reflect.Method s = c.getDeclaredMethod("syncDroplet");
+            s.setAccessible(true);
+            sTabSyncMethod = s;
+            java.lang.reflect.Field f = c.getDeclaredField("settleAnimator");
+            f.setAccessible(true);
+            sTabSettleField = f;
+            java.lang.reflect.Field d = c.getDeclaredField("dragging");
+            d.setAccessible(true);
+            sTabDraggingField = d;
+            java.lang.reflect.Field dr = c.getDeclaredField("droplet");
+            dr.setAccessible(true);
+            sTabDropletField = dr;
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("tabbar reflection failed", t);
+        }
+    }
+
+    private static void replaceDroplet(
+            Activity activity,
+            com.example.liquidglass.LiquidGlassTabBar tabBar) {
+        try {
+            initTabBarReflection();
+            java.lang.reflect.Field f = sTabDropletField;
+            if (f == null) {
+                return;
+            }
+            Object cur = f.get(tabBar);
+            if (!(cur instanceof View)) {
+                return;
+            }
+            View old = (View) cur;
+            if (old instanceof GlassDroplet) {
+                return;
+            }
+            float den = activity.getResources().getDisplayMetrics().density;
+            GlassDroplet neu = new GlassDroplet(activity);
+            neu.setEnablePressEffect(false);
+            neu.setEnableBackdropBlur(false);
+            neu.setCornerRadius(999f);
+            neu.setBevelWidth(8f * den);
+            neu.setRefractionHeight(4f * den);
+            neu.setDispersionStrength(0.04f);
+            neu.setVisibility(old.getVisibility());
+            f.set(tabBar, neu);
+            if (old.getParent() instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) old.getParent();
+                int idx = parent.indexOfChild(old);
+                ViewGroup.LayoutParams lp = old.getLayoutParams();
+                parent.removeView(old);
+                if (idx < 0 || idx > parent.getChildCount()) {
+                    idx = parent.getChildCount();
+                }
+                if (lp != null) {
+                    parent.addView(neu, idx, lp);
+                } else {
+                    parent.addView(neu, idx);
+                }
+            }
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("droplet replace failed", t);
+        }
+    }
+
+    private static void setUpstreamDragging(
+            com.example.liquidglass.LiquidGlassTabBar bar, boolean dragging) {
+        try {
+            initTabBarReflection();
+            java.lang.reflect.Field f = sTabDraggingField;
+            if (f != null) {
+                f.setBoolean(bar, dragging);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void invokeTabSelect(
+            com.example.liquidglass.LiquidGlassTabBar bar,
+            int index, boolean animate) {
+        try {
+            initTabBarReflection();
+            java.lang.reflect.Method m = sTabSelectMethod;
+            if (m != null) {
+                m.invoke(bar, index, animate);
+            } else {
+                bar.setSelectedIndex(index);
+            }
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("tab select failed", t);
+        }
+    }
+
+    private static void invokeSyncDroplet(
+            com.example.liquidglass.LiquidGlassTabBar bar) {
+        try {
+            initTabBarReflection();
+            java.lang.reflect.Method m = sTabSyncMethod;
+            if (m != null) {
+                m.invoke(bar);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static android.animation.ValueAnimator getUpstreamSettle(
+            com.example.liquidglass.LiquidGlassTabBar bar) {
+        try {
+            initTabBarReflection();
+            java.lang.reflect.Field f = sTabSettleField;
+            if (f != null) {
+                Object v = f.get(bar);
+                if (v instanceof android.animation.ValueAnimator) {
+                    return (android.animation.ValueAnimator) v;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void setUpstreamSettle(
+            com.example.liquidglass.LiquidGlassTabBar bar,
+            android.animation.ValueAnimator anim) {
+        try {
+            initTabBarReflection();
+            java.lang.reflect.Field f = sTabSettleField;
+            if (f != null) {
+                f.set(bar, anim);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void prepareSelectionLayout(
@@ -2270,6 +2831,9 @@ final class LiquidGlassInstaller {
     private static boolean sSnapWidthChanges;
     private static android.animation.ValueAnimator sCenterAnimator;
     private static int sCenterTargetLeft = Integer.MIN_VALUE;
+    private static android.animation.ValueAnimator sDropletPressAnimator;
+    private static android.animation.ValueAnimator sDropletSettleAnimator;
+    private static boolean sTabDragging;
 
     static int dbgTintCalls() {
         return sDbgTintCalls;

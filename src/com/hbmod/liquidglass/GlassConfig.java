@@ -10,11 +10,14 @@ import android.content.SharedPreferences;
 final class GlassConfig {
 
     private static final String PREFS = "hb_liquid_glass_cfg";
+    private static final String KEY_INSTALL_TOKEN = "__module_install_token";
 
-    static volatile int darkColor = 0xFF000000;
-    static volatile int darkAlphaPct = 56;
-    static volatile int lightColor = 0xFFFFFFFF;
-    static volatile int lightAlphaPct = 64;
+    static volatile int darkColor = 0xFF2C2C2E;
+    static volatile int darkAlphaPct = 50;
+    static volatile boolean darkNoTint = false;
+    static volatile int lightColor = 0xFFEDEDED;
+    static volatile int lightAlphaPct = 50;
+    static volatile boolean lightNoTint = false;
     static volatile boolean adaptiveChrome = true;
     static volatile boolean immersiveGestureNavigation = true;
     /** 0 = auto (hug content); otherwise explicit height in dp */
@@ -41,6 +44,16 @@ final class GlassConfig {
     static volatile int glassDispersionPct = 100;
     /** backdrop blur amount, percent of the 0.0625 baseline (0-400) */
     static volatile int glassBlurPct = 100;
+    /** lens refraction falloff exponent x10 (0-40 => 0.0-4.0) */
+    static volatile int glassFalloffTenths = 20;
+    /** clamp displacement to the monotonic profile (no mirrored rim fold) */
+    static volatile boolean glassNoFold = false;
+    /** outward (convex) refraction sampling instead of inward */
+    static volatile boolean glassOutward = false;
+    /** scale lens geometry down to the control's short side */
+    static volatile boolean glassAdaptiveLens = true;
+    /** press feedback scale, percent of normal size (80-120 => 0.8-1.2) */
+    static volatile int glassPressScalePct = 95;
     /** gravity sensor driven specular highlight */
     static volatile boolean glassSensorHighlight = true;
     /** glass material: 0 = REGULAR, 1 = CLEAR */
@@ -52,10 +65,16 @@ final class GlassConfig {
     }
 
     static int darkTint() {
+        if (darkNoTint) {
+            return 0;
+        }
         return compose(darkColor, darkAlphaPct);
     }
 
     static int lightTint() {
+        if (lightNoTint) {
+            return 0;
+        }
         return compose(lightColor, lightAlphaPct);
     }
 
@@ -64,14 +83,43 @@ final class GlassConfig {
         return (a << 24) | (rgb & 0x00FFFFFF);
     }
 
+    static SharedPreferences prefs(Context ctx) {
+        return validatedPrefs(ctx);
+    }
+
+    private static SharedPreferences validatedPrefs(Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
+        try {
+            long token = ModuleInfo.moduleInstallToken(ctx);
+            if (token <= 0L) {
+                return p;
+            }
+            long stored = p.getLong(KEY_INSTALL_TOKEN, 0L);
+            if (stored == 0L) {
+                p.edit().putLong(KEY_INSTALL_TOKEN, token).apply();
+            } else if (stored != token) {
+                p.edit()
+                        .clear()
+                        .putLong(KEY_INSTALL_TOKEN, token)
+                        .commit();
+                resetDefaults();
+            }
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("config install check failed", t);
+        }
+        return p;
+    }
+
     static void load(Context ctx) {
         try {
-            SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
+            SharedPreferences p = validatedPrefs(ctx);
             immersiveGestureNavigation = p.getBoolean("immersive", true);
             darkColor = p.getInt("darkColor", darkColor);
             darkAlphaPct = p.getInt("darkAlphaPct", darkAlphaPct);
+            darkNoTint = p.getBoolean("darkNoTint", darkNoTint);
             lightColor = p.getInt("lightColor", lightColor);
             lightAlphaPct = p.getInt("lightAlphaPct", lightAlphaPct);
+            lightNoTint = p.getBoolean("lightNoTint", lightNoTint);
             adaptiveChrome = p.getBoolean("adaptiveChrome", true);
             barHeightDp = p.getInt("barHeightDp", barHeightDp);
             barOffsetDp = p.getInt("barOffsetDp", barOffsetDp);
@@ -84,6 +132,11 @@ final class GlassConfig {
             glassBevelPct = p.getInt("glassBevelPct", glassBevelPct);
             glassDispersionPct = p.getInt("glassDispersionPct", glassDispersionPct);
             glassBlurPct = p.getInt("glassBlurPct", glassBlurPct);
+            glassFalloffTenths = p.getInt("glassFalloffTenths", glassFalloffTenths);
+            glassNoFold = p.getBoolean("glassNoFold", glassNoFold);
+            glassOutward = p.getBoolean("glassOutward", glassOutward);
+            glassAdaptiveLens = p.getBoolean("glassAdaptiveLens", glassAdaptiveLens);
+            glassPressScalePct = p.getInt("glassPressScalePct", glassPressScalePct);
             glassSensorHighlight = p.getBoolean("glassSensorHighlight", true);
             glassMaterial = p.getInt("glassMaterial", glassMaterial);
             forceFrost = p.getBoolean("forceFrost", false);
@@ -95,12 +148,18 @@ final class GlassConfig {
     static void save(Context ctx) {
         try {
             SharedPreferences.Editor e =
-                    ctx.getSharedPreferences(PREFS, 0).edit();
+                    validatedPrefs(ctx).edit();
+            long token = ModuleInfo.moduleInstallToken(ctx);
+            if (token > 0L) {
+                e.putLong(KEY_INSTALL_TOKEN, token);
+            }
             e.putBoolean("immersive", immersiveGestureNavigation);
             e.putInt("darkColor", darkColor);
             e.putInt("darkAlphaPct", darkAlphaPct);
+            e.putBoolean("darkNoTint", darkNoTint);
             e.putInt("lightColor", lightColor);
             e.putInt("lightAlphaPct", lightAlphaPct);
+            e.putBoolean("lightNoTint", lightNoTint);
             e.putBoolean("adaptiveChrome", adaptiveChrome);
             e.putInt("barHeightDp", barHeightDp);
             e.putInt("barOffsetDp", barOffsetDp);
@@ -113,6 +172,11 @@ final class GlassConfig {
             e.putInt("glassBevelPct", glassBevelPct);
             e.putInt("glassDispersionPct", glassDispersionPct);
             e.putInt("glassBlurPct", glassBlurPct);
+            e.putInt("glassFalloffTenths", glassFalloffTenths);
+            e.putBoolean("glassNoFold", glassNoFold);
+            e.putBoolean("glassOutward", glassOutward);
+            e.putBoolean("glassAdaptiveLens", glassAdaptiveLens);
+            e.putInt("glassPressScalePct", glassPressScalePct);
             e.putBoolean("glassSensorHighlight", glassSensorHighlight);
             e.putInt("glassMaterial", glassMaterial);
             e.putBoolean("forceFrost", forceFrost);
@@ -123,10 +187,12 @@ final class GlassConfig {
     }
 
     static void resetDefaults() {
-        darkColor = 0xFF000000;
-        darkAlphaPct = 56;
-        lightColor = 0xFFFFFFFF;
-        lightAlphaPct = 64;
+        darkColor = 0xFF2C2C2E;
+        darkAlphaPct = 50;
+        darkNoTint = false;
+        lightColor = 0xFFEDEDED;
+        lightAlphaPct = 50;
+        lightNoTint = false;
         adaptiveChrome = true;
         barHeightDp = 0;
         barOffsetDp = 16;
@@ -139,6 +205,11 @@ final class GlassConfig {
         glassBevelPct = 100;
         glassDispersionPct = 100;
         glassBlurPct = 100;
+        glassFalloffTenths = 20;
+        glassNoFold = false;
+        glassOutward = false;
+        glassAdaptiveLens = true;
+        glassPressScalePct = 95;
         glassSensorHighlight = true;
         glassMaterial = 0;
         forceFrost = false;

@@ -104,7 +104,7 @@ final class GlassEffectSheet {
         lens.addView(SettingsDialog.sliderRow(act, "折射强度",
                 GlassConfig.glassRefractionPct + "%", 150,
                 Math.max(0, Math.min(GlassConfig.glassRefractionPct, 150)),
-                50, p, den, new SettingsDialog.OnSlide() {
+                100, p, den, new SettingsDialog.OnSlide() {
                     @Override
                     public String onSlide(int progress) {
                         GlassConfig.glassRefractionPct = progress;
@@ -113,10 +113,22 @@ final class GlassEffectSheet {
                     }
                 }));
         lens.addView(SettingsDialog.divider(act, p, den));
+        lens.addView(SettingsDialog.sliderRow(act, "折射衰减",
+                formatFalloff(GlassConfig.glassFalloffTenths), 40,
+                Math.max(0, Math.min(GlassConfig.glassFalloffTenths, 40)),
+                20, p, den, new SettingsDialog.OnSlide() {
+                    @Override
+                    public String onSlide(int progress) {
+                        GlassConfig.glassFalloffTenths = progress;
+                        persistAndRefresh(act);
+                        return formatFalloff(progress);
+                    }
+                }));
+        lens.addView(SettingsDialog.divider(act, p, den));
         lens.addView(SettingsDialog.sliderRow(act, "边缘宽度",
                 GlassConfig.glassBevelPct + "%", 150,
                 Math.max(0, Math.min(GlassConfig.glassBevelPct, 150)),
-                50, p, den, new SettingsDialog.OnSlide() {
+                100, p, den, new SettingsDialog.OnSlide() {
                     @Override
                     public String onSlide(int progress) {
                         GlassConfig.glassBevelPct = progress;
@@ -128,7 +140,7 @@ final class GlassEffectSheet {
         lens.addView(SettingsDialog.sliderRow(act, "色散强度",
                 GlassConfig.glassDispersionPct + "%", 200,
                 Math.max(0, Math.min(GlassConfig.glassDispersionPct, 200)),
-                50, p, den, new SettingsDialog.OnSlide() {
+                100, p, den, new SettingsDialog.OnSlide() {
                     @Override
                     public String onSlide(int progress) {
                         GlassConfig.glassDispersionPct = progress;
@@ -140,7 +152,7 @@ final class GlassEffectSheet {
         lens.addView(SettingsDialog.sliderRow(act, "模糊强度",
                 GlassConfig.glassBlurPct + "%", 400,
                 Math.max(0, Math.min(GlassConfig.glassBlurPct, 400)),
-                25, p, den, new SettingsDialog.OnSlide() {
+                100, p, den, new SettingsDialog.OnSlide() {
                     @Override
                     public String onSlide(int progress) {
                         GlassConfig.glassBlurPct = progress;
@@ -154,6 +166,18 @@ final class GlassEffectSheet {
         LinearLayout effect = SettingsDialog.card(act, p, den);
         effect.addView(materialRow(act, p, den));
         effect.addView(SettingsDialog.divider(act, p, den));
+        effect.addView(SettingsDialog.sliderRow(act, "按压缩放",
+                formatScale(GlassConfig.glassPressScalePct), 40,
+                Math.max(0, Math.min(GlassConfig.glassPressScalePct - 80, 40)),
+                15, p, den, new SettingsDialog.OnSlide() {
+                    @Override
+                    public String onSlide(int progress) {
+                        GlassConfig.glassPressScalePct = progress + 80;
+                        persistAndRefresh(act);
+                        return formatScale(progress + 80);
+                    }
+                }));
+        effect.addView(SettingsDialog.divider(act, p, den));
         effect.addView(SettingsDialog.switchRow(act, "重力感应高光",
                 "高光随设备倾斜流动，模拟真实玻璃反光",
                 GlassConfig.glassSensorHighlight, p, den,
@@ -161,6 +185,39 @@ final class GlassEffectSheet {
                     @Override
                     public void onToggle(boolean checked) {
                         GlassConfig.glassSensorHighlight = checked;
+                        persistAndRefresh(act);
+                    }
+                }));
+        effect.addView(SettingsDialog.divider(act, p, den));
+        effect.addView(SettingsDialog.switchRow(act, "尺寸自适应",
+                "按控件短边自动收窄折射与斜面，小控件不再整块都是边缘带",
+                GlassConfig.glassAdaptiveLens, p, den,
+                new SettingsDialog.OnToggle() {
+                    @Override
+                    public void onToggle(boolean checked) {
+                        GlassConfig.glassAdaptiveLens = checked;
+                        persistAndRefresh(act);
+                    }
+                }));
+        effect.addView(SettingsDialog.divider(act, p, den));
+        effect.addView(SettingsDialog.switchRow(act, "防折返",
+                "把折射偏移限制在单调范围内，去掉贴边镜像环",
+                GlassConfig.glassNoFold, p, den,
+                new SettingsDialog.OnToggle() {
+                    @Override
+                    public void onToggle(boolean checked) {
+                        GlassConfig.glassNoFold = checked;
+                        persistAndRefresh(act);
+                    }
+                }));
+        effect.addView(SettingsDialog.divider(act, p, den));
+        effect.addView(SettingsDialog.switchRow(act, "向外折射",
+                "向外采样，边缘内容先被弯进玻璃，呈凸透镜感",
+                GlassConfig.glassOutward, p, den,
+                new SettingsDialog.OnToggle() {
+                    @Override
+                    public void onToggle(boolean checked) {
+                        GlassConfig.glassOutward = checked;
                         persistAndRefresh(act);
                     }
                 }));
@@ -196,6 +253,11 @@ final class GlassEffectSheet {
                 GlassConfig.glassBevelPct = 100;
                 GlassConfig.glassDispersionPct = 100;
                 GlassConfig.glassBlurPct = 100;
+                GlassConfig.glassFalloffTenths = 20;
+                GlassConfig.glassNoFold = false;
+                GlassConfig.glassOutward = false;
+                GlassConfig.glassAdaptiveLens = true;
+                GlassConfig.glassPressScalePct = 95;
                 GlassConfig.glassSensorHighlight = true;
                 GlassConfig.glassMaterial = 0;
                 GlassConfig.forceFrost = false;
@@ -205,6 +267,15 @@ final class GlassEffectSheet {
             }
         });
         content.addView(reset, rp);
+    }
+
+    private static String formatFalloff(int tenths) {
+        return (tenths / 10) + "." + (tenths % 10);
+    }
+
+    private static String formatScale(int pct) {
+        int frac = pct % 100;
+        return (pct / 100) + "." + (frac < 10 ? "0" : "") + frac;
     }
 
     private static final int[] MATERIAL_VALUES = {0, 1};

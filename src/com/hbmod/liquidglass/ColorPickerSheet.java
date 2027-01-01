@@ -383,7 +383,7 @@ final class ColorPickerSheet {
     private static int[] loadRecent(Context ctx) {
         try {
             android.content.SharedPreferences sp =
-                    ctx.getSharedPreferences(PREFS, 0);
+                    GlassConfig.prefs(ctx);
             String raw = sp.getString(KEY_RECENT, "");
             if (raw == null || raw.isEmpty()) {
                 return new int[0];
@@ -410,7 +410,7 @@ final class ColorPickerSheet {
     private static void rememberRecent(Context ctx, int color) {
         try {
             android.content.SharedPreferences sp =
-                    ctx.getSharedPreferences(PREFS, 0);
+                    GlassConfig.prefs(ctx);
             java.util.List<Integer> list = new java.util.ArrayList<>();
             list.add(color & 0xFFFFFF);
             for (int c : loadRecent(ctx)) {

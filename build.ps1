@@ -5,7 +5,7 @@
 #   2. Android platform android-34  ->  https://dl.google.com/android/repository/platform-34-ext7_r03.zip
 #   3. Android build-tools 34       ->  https://dl.google.com/android/repository/build-tools_r34-windows.zip
 #   4. libxposed api 102 AAR        ->  https://repo1.maven.org/maven2/io/github/libxposed/api/102.0.0/api-102.0.0.aar
-#   5. QWEA0 renderer main AAR      ->  https://jitpack.io/com/github/QWEA0/liquidglass/90f4ea28e3/liquidglass-90f4ea28e3.aar
+#   5. QWEA0 renderer main AAR      ->  https://jitpack.io/com/github/QWEA0/liquidglass/main-09006632f0-1/liquidglass-main-09006632f0-1.aar
 #   6. kotlin-stdlib 2.1.21 jar     ->  https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21/kotlin-stdlib-2.1.21.jar
 #
 # Expected layout under $ToolRoot:
@@ -18,6 +18,10 @@ $ErrorActionPreference = 'Stop'
 
 $proj     = $PSScriptRoot
 $ToolRoot = "D:\working\heybox\tools"   # <-- adjust me
+$moduleInfo = Get-Content -Raw -Encoding UTF8 (Join-Path $proj 'src\com\hbmod\liquidglass\ModuleInfo.java')
+$versionName = if ($moduleInfo -match 'VERSION_NAME\s*=\s*"([^"]+)"') { $Matches[1] } else { throw 'VERSION_NAME not found' }
+$versionCode = if ($moduleInfo -match 'VERSION_CODE\s*=\s*(\d+)') { [int]$Matches[1] } else { throw 'VERSION_CODE not found' }
+Write-Host "version: $versionName ($versionCode)"
 $tools    = $ToolRoot
 $apiJar   = Join-Path $tools 'xapi\aar\classes.jar'          # io.github.libxposed:api:102
 $plat     = Join-Path $tools 'android\platform\android-34\android.jar'
@@ -56,6 +60,9 @@ if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
 & (Join-Path $bt 'aapt2.exe') link `
     -o "$out\base.apk" `
     -I $plat `
+    --replace-version `
+    --version-code $versionCode `
+    --version-name $versionName `
     --manifest (Join-Path $proj 'AndroidManifest.xml') `
     "$out\res.zip"
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
@@ -98,8 +105,8 @@ if (-not (Test-Path $ks)) {
         -dname 'CN=Android Debug,O=Android,C=US'
     if ($LASTEXITCODE -ne 0) { throw 'keytool failed' }
 }
-# Release APK output: ../release/  (bump the version in the filename on release)
-$finalApk = Join-Path $proj '..\release\HeyBoxLiquidGlass-v1.6.0.apk'
+# Release APK output: ../release/HeyBoxLiquidGlass-v<versionName>.apk
+$finalApk = Join-Path $proj "..\release\HeyBoxLiquidGlass-v$versionName.apk"
 & java -cp (Join-Path $bt 'lib\apksigner.jar') com.android.apksigner.ApkSignerTool sign `
     --ks $ks --ks-pass pass:android --key-pass pass:android `
     --out $finalApk "$out\aligned.apk"
