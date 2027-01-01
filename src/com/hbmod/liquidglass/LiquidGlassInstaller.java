@@ -196,7 +196,7 @@ final class LiquidGlassInstaller {
     private static final boolean USE_QWEA0_TABBAR = true;
     /** Weight of the empty center column reserved for the publish button,
      *  relative to a normal tab's weight of 1. */
-    private static final float CENTER_GAP_WEIGHT = 1.3f;
+    private static final float CENTER_GAP_WEIGHT = 0.8f;
     private static final float FIT_TAB_MAX_WIDTH_DP = 96f;
     private static final float SELECTED_TAB_WEIGHT = 1.4f;
     private static final float OTHER_TAB_WEIGHT = 0.9f;
@@ -526,6 +526,7 @@ final class LiquidGlassInstaller {
                 return;
             }
             tabBar.setTabs(items);
+            tuneTabBarMetrics(tabBar);
             insertCenterGap(activity, tabBar);
             tabBar.setCornerRadius(999f);
             tabBar.setClipChildren(false);
@@ -889,6 +890,56 @@ final class LiquidGlassInstaller {
         int mode = activity.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static void tuneTabBarMetrics(ViewGroup tabBar) {
+        try {
+            float den = sDensity > 0 ? sDensity
+                    : tabBar.getResources().getDisplayMetrics().density;
+            if (tabBar.getChildCount() == 0) {
+                return;
+            }
+            View row = tabBar.getChildAt(0);
+            if (!(row instanceof ViewGroup)) {
+                return;
+            }
+            ViewGroup tabsRow = (ViewGroup) row;
+            for (int i = 0; i < tabsRow.getChildCount(); i++) {
+                View child = tabsRow.getChildAt(i);
+                if (!(child instanceof android.widget.LinearLayout)) {
+                    continue;
+                }
+                android.widget.LinearLayout tab =
+                        (android.widget.LinearLayout) child;
+                tab.setPadding(tab.getPaddingLeft(),
+                        Math.round(2f * den),
+                        tab.getPaddingRight(),
+                        Math.round(2f * den));
+                int iconSize = Math.round(28f * den);
+                int labelGap = Math.round(1f * den);
+                for (int j = 0; j < tab.getChildCount(); j++) {
+                    View c = tab.getChildAt(j);
+                    if (c instanceof android.widget.ImageView) {
+                        ViewGroup.LayoutParams lp = c.getLayoutParams();
+                        lp.width = iconSize;
+                        lp.height = iconSize;
+                        c.setLayoutParams(lp);
+                    } else if (c instanceof android.widget.TextView) {
+                        android.widget.TextView label =
+                                (android.widget.TextView) c;
+                        label.setTextSize(11f);
+                        ViewGroup.LayoutParams lp = label.getLayoutParams();
+                        if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+                            ((android.widget.LinearLayout.LayoutParams) lp)
+                                    .topMargin = labelGap;
+                            label.setLayoutParams(lp);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("tune tab metrics failed", t);
+        }
     }
 
     /**
@@ -1957,6 +2008,7 @@ final class LiquidGlassInstaller {
         buttons.clear();
         buttons.addAll(now);
         tabBar.setTabs(items);
+        tuneTabBarMetrics(tabBar);
         if (!sPlusHidden) {
             insertCenterGap(tabBar.getContext(), tabBar);
         }
