@@ -362,6 +362,9 @@ final class LiquidGlassInstaller {
             View bar = sTabBarRef.get();
             if (bar != null) {
                 applyGlassParams(bar, 60f, 16f);
+                if (bar instanceof ViewGroup) {
+                    applyDropletLook((ViewGroup) bar);
+                }
                 bar.invalidate();
             }
             View circle = sGlassCircleRef == null ? null : sGlassCircleRef.get();
@@ -539,6 +542,7 @@ final class LiquidGlassInstaller {
             tabBar.setEnableDynamicBackground(true);
             tabBar.setBackdropSource(content);
             applyGlassParams(tabBar, 60f, 16f);
+            applyDropletLook(tabBar);
             // Per-pixel adaptive tint OFF: it counter-tints the glass body
             // (dark on bright backdrops) and bypasses our hook. The body is
             // themed via the currentTintColor override instead; label colors
@@ -2606,6 +2610,42 @@ final class LiquidGlassInstaller {
         }
     }
 
+    /** Droplet glass: same backdrop as the bar, with its own blur amount so
+     *  the selected tab can be dialled in separately from the bar. */
+    private static void applyDropletLook(ViewGroup bar) {
+        try {
+            if (bar == null) {
+                return;
+            }
+            View droplet = findDroplet(bar);
+            if (!(droplet instanceof com.example.liquidglass.LiquidGlassView)) {
+                return;
+            }
+            com.example.liquidglass.LiquidGlassView v =
+                    (com.example.liquidglass.LiquidGlassView) droplet;
+            if (bar instanceof com.example.liquidglass.LiquidGlassView) {
+                View backdrop = ((com.example.liquidglass.LiquidGlassView) bar)
+                        .getBackdropSource();
+                if (backdrop != null && v.getBackdropSource() != backdrop) {
+                    v.setBackdropSource(backdrop);
+                }
+            }
+            // The upstream droplet is a later sibling of the tab row, so it is
+            // painted over the icons. A blurred backdrop is opaque, that hides
+            // the selected tab's icon. Negative Z puts the pill back behind the
+            // tab row (child indices stay untouched).
+            if (v.getTranslationZ() != -1f) {
+                v.setTranslationZ(-1f);
+            }
+            v.setEnableBackdropBlur(true);
+            v.setBlurAmount(
+                    0.0625f * clampPct(GlassConfig.dropBlurPct, 400) / 100f);
+            v.invalidate();
+        } catch (Throwable t) {
+            HeyBoxLiquidGlassModule.logErr("droplet look failed", t);
+        }
+    }
+
     private static void replaceDroplet(
             Activity activity,
             com.example.liquidglass.LiquidGlassTabBar tabBar) {
@@ -3056,16 +3096,23 @@ final class LiquidGlassInstaller {
                     }
                     boolean light =
                             mode != android.content.res.Configuration.UI_MODE_NIGHT_YES;
-                    if (light) {
-                        tint = GlassConfig.lightTint();
+                    if (thiz instanceof GlassDroplet) {
+                        // the selected-tab droplet carries its own tint so the
+                        // current tab can be told apart from the bar
+                        tint = light ? GlassConfig.dropLightTint()
+                                : GlassConfig.dropDarkTint();
                     } else {
-                        tint = GlassConfig.darkTint();
-                    }
-                    if (!isBarView) {
-                        // lighten stacked layers to ~60% of the bar's opacity
-                        int a = tint >>> 24;
-                        int na = Math.round(a * 0.6f);
-                        tint = (na << 24) | (tint & 0x00FFFFFF);
+                        if (light) {
+                            tint = GlassConfig.lightTint();
+                        } else {
+                            tint = GlassConfig.darkTint();
+                        }
+                        if (!isBarView) {
+                            // lighten stacked layers to ~60% of the bar's opacity
+                            int a = tint >>> 24;
+                            int na = Math.round(a * 0.6f);
+                            tint = (na << 24) | (tint & 0x00FFFFFF);
+                        }
                     }
                 } catch (Throwable ignored) {
                 }

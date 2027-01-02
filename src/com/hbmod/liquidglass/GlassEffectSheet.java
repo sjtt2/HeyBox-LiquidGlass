@@ -149,13 +149,25 @@ final class GlassEffectSheet {
                     }
                 }));
         lens.addView(SettingsDialog.divider(act, p, den));
-        lens.addView(SettingsDialog.sliderRow(act, "模糊强度",
+        lens.addView(SettingsDialog.sliderRow(act, "玻璃条模糊",
                 GlassConfig.glassBlurPct + "%", 400,
                 Math.max(0, Math.min(GlassConfig.glassBlurPct, 400)),
                 100, p, den, new SettingsDialog.OnSlide() {
                     @Override
                     public String onSlide(int progress) {
                         GlassConfig.glassBlurPct = progress;
+                        persistAndRefresh(act);
+                        return progress + "%";
+                    }
+                }));
+        lens.addView(SettingsDialog.divider(act, p, den));
+        lens.addView(SettingsDialog.sliderRow(act, "液泡模糊",
+                GlassConfig.dropBlurPct + "%", 400,
+                Math.max(0, Math.min(GlassConfig.dropBlurPct, 400)),
+                150, p, den, new SettingsDialog.OnSlide() {
+                    @Override
+                    public String onSlide(int progress) {
+                        GlassConfig.dropBlurPct = progress;
                         persistAndRefresh(act);
                         return progress + "%";
                     }
@@ -253,6 +265,7 @@ final class GlassEffectSheet {
                 GlassConfig.glassBevelPct = 100;
                 GlassConfig.glassDispersionPct = 100;
                 GlassConfig.glassBlurPct = 100;
+                GlassConfig.dropBlurPct = 150;
                 GlassConfig.glassFalloffTenths = 20;
                 GlassConfig.glassNoFold = false;
                 GlassConfig.glassOutward = false;

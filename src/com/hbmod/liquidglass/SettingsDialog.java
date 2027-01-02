@@ -51,6 +51,14 @@ final class SettingsDialog {
     private static final int[] LIGHT_PRESETS = {
             0xFFFFFFFF, 0xFFF7F5F0, 0xFFEDEDED, 0xFFE8EEF4
     };
+    private static final int[] DROP_DARK_PRESETS = {
+            0xFFFFFFFF, 0xFFE5E5EA, 0xFF9A9AA0, 0xFF2C2C2E
+    };
+    private static final int[] DROP_LIGHT_PRESETS = {
+            0xFFFFFFFF, 0xFFEDEDED, 0xFFC8C7CC, 0xFF8F8E93
+    };
+    private static final int TARGET_BAR = 0;
+    private static final int TARGET_DROP = 1;
 
     private SettingsDialog() {
     }
@@ -120,12 +128,22 @@ final class SettingsDialog {
     private static void buildContent(final Activity act,
                                      final LinearLayout content,
                                      final Palette p, final float den) {
-        content.addView(sectionLabel(act, "外观", p, den));
+        content.addView(sectionLabel(act, "外观 · 玻璃条", p, den));
         LinearLayout look = card(act, p, den);
-        buildTintGroup(act, look, "暗色模式底色", DARK_PRESETS, true, p, den);
+        buildTintGroup(act, look, "玻璃条 · 暗色底色", DARK_PRESETS, true,
+                TARGET_BAR, p, den);
         look.addView(divider(act, p, den));
-        buildTintGroup(act, look, "亮色模式底色", LIGHT_PRESETS, false, p, den);
+        buildTintGroup(act, look, "玻璃条 · 亮色底色", LIGHT_PRESETS, false,
+                TARGET_BAR, p, den);
         content.addView(look);
+        content.addView(sectionLabel(act, "外观 · 选中液泡", p, den));
+        LinearLayout dropLook = card(act, p, den);
+        buildTintGroup(act, dropLook, "液泡 · 暗色底色", DROP_DARK_PRESETS, true,
+                TARGET_DROP, p, den);
+        dropLook.addView(divider(act, p, den));
+        buildTintGroup(act, dropLook, "液泡 · 亮色底色", DROP_LIGHT_PRESETS, false,
+                TARGET_DROP, p, den);
+        content.addView(dropLook);
         content.addView(buildEffectEntry(act, p, den));
 
         content.addView(sectionLabel(act, "布局", p, den));
@@ -359,8 +377,8 @@ final class SettingsDialog {
 
     private static void buildTintGroup(final Activity act, LinearLayout card,
                                        String title, final int[] presets,
-                                       final boolean isDark, final Palette p,
-                                       final float den) {
+                                       final boolean isDark, final int target,
+                                       final Palette p, final float den) {
         LinearLayout group = new LinearLayout(act);
         group.setOrientation(LinearLayout.VERTICAL);
         group.setPadding(dp(den, 16), dp(den, 14), dp(den, 16), dp(den, 14));
@@ -395,9 +413,9 @@ final class SettingsDialog {
             holder.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    setPreset(isDark, presets[idx]);
+                    setPreset(isDark, target, presets[idx]);
                     persistAndRefresh(act);
-                    markSelection(rings, presets, noneHolder, isDark, p, den);
+                    markSelection(rings, presets, noneHolder, isDark, target, p, den);
                 }
             });
             row.addView(holder, hp);
@@ -431,9 +449,9 @@ final class SettingsDialog {
         noneHolder.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                setNoTint(isDark, true);
+                setNoTint(isDark, target, true);
                 persistAndRefresh(act);
-                markSelection(rings, presets, noneHolder, isDark, p, den);
+                markSelection(rings, presets, noneHolder, isDark, target, p, den);
             }
         });
         row.addView(noneHolder, np);
@@ -455,9 +473,9 @@ final class SettingsDialog {
                 ColorPickerSheet.show(act, isDark, new ColorPickerSheet.OnPick() {
                     @Override
                     public void onPick(int color) {
-                        setPreset(isDark, color);
+                        setPreset(isDark, target, color);
                         persistAndRefresh(act);
-                        markSelection(rings, presets, noneHolder, isDark, p, den);
+                        markSelection(rings, presets, noneHolder, isDark, target, p, den);
                     }
                 });
             }
@@ -465,7 +483,7 @@ final class SettingsDialog {
         row.addView(more, new LinearLayout.LayoutParams(
                 dp(den, 40), dp(den, 40)));
 
-        markSelection(rings, presets, noneHolder, isDark, p, den);
+        markSelection(rings, presets, noneHolder, isDark, target, p, den);
         HorizontalScrollView strip = new HorizontalScrollView(act);
         strip.setHorizontalScrollBarEnabled(false);
         strip.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -478,14 +496,17 @@ final class SettingsDialog {
         card.addView(group);
 
         card.addView(divider(act, p, den));
-        card.addView(sliderRow(act, "不透明度", currentOpacityText(isDark), 85,
-                opacityToProgress(isDark), 40, p, den,
+        card.addView(sliderRow(act,
+                target == TARGET_DROP ? "液泡不透明度" : "玻璃条不透明度",
+                currentOpacityText(isDark, target), 85,
+                opacityToProgress(isDark, target), defaultOpacityProgress(isDark, target),
+                p, den,
                 new OnSlide() {
                     @Override
                     public String onSlide(int progress) {
-                        setOpacity(isDark, progress + 10);
+                        setOpacity(isDark, target, progress + 10);
                         persistAndRefresh(act);
-                        return currentOpacityText(isDark);
+                        return currentOpacityText(isDark, target);
                     }
                 }));
     }
@@ -863,9 +884,9 @@ final class SettingsDialog {
 
     private static void markSelection(View[] rings, int[] presets,
                                       View noneRing, boolean isDark,
-                                      Palette p, float den) {
-        int current = isDark ? GlassConfig.darkColor : GlassConfig.lightColor;
-        boolean noTint = isDark ? GlassConfig.darkNoTint : GlassConfig.lightNoTint;
+                                      int target, Palette p, float den) {
+        int current = currentColor(isDark, target);
+        boolean noTint = currentNoTint(isDark, target);
         for (int i = 0; i < rings.length; i++) {
             boolean selected = !noTint
                     && (presets[i] & 0xFFFFFF) == (current & 0xFFFFFF);
@@ -1005,7 +1026,32 @@ final class SettingsDialog {
         return dp <= 0 ? "自适应" : dp + "dp";
     }
 
-    private static void setPreset(boolean dark, int color) {
+    private static int currentColor(boolean dark, int target) {
+        if (target == TARGET_DROP) {
+            return dark ? GlassConfig.dropDarkColor : GlassConfig.dropLightColor;
+        }
+        return dark ? GlassConfig.darkColor : GlassConfig.lightColor;
+    }
+
+    private static boolean currentNoTint(boolean dark, int target) {
+        if (target == TARGET_DROP) {
+            return dark ? GlassConfig.dropDarkNoTint
+                    : GlassConfig.dropLightNoTint;
+        }
+        return dark ? GlassConfig.darkNoTint : GlassConfig.lightNoTint;
+    }
+
+    private static void setPreset(boolean dark, int target, int color) {
+        if (target == TARGET_DROP) {
+            if (dark) {
+                GlassConfig.dropDarkColor = color;
+                GlassConfig.dropDarkNoTint = false;
+            } else {
+                GlassConfig.dropLightColor = color;
+                GlassConfig.dropLightNoTint = false;
+            }
+            return;
+        }
         if (dark) {
             GlassConfig.darkColor = color;
             GlassConfig.darkNoTint = false;
@@ -1015,7 +1061,15 @@ final class SettingsDialog {
         }
     }
 
-    private static void setNoTint(boolean dark, boolean noTint) {
+    private static void setNoTint(boolean dark, int target, boolean noTint) {
+        if (target == TARGET_DROP) {
+            if (dark) {
+                GlassConfig.dropDarkNoTint = noTint;
+            } else {
+                GlassConfig.dropLightNoTint = noTint;
+            }
+            return;
+        }
         if (dark) {
             GlassConfig.darkNoTint = noTint;
         } else {
@@ -1023,7 +1077,15 @@ final class SettingsDialog {
         }
     }
 
-    private static void setOpacity(boolean dark, int pct) {
+    private static void setOpacity(boolean dark, int target, int pct) {
+        if (target == TARGET_DROP) {
+            if (dark) {
+                GlassConfig.dropDarkAlphaPct = pct;
+            } else {
+                GlassConfig.dropLightAlphaPct = pct;
+            }
+            return;
+        }
         if (dark) {
             GlassConfig.darkAlphaPct = pct;
         } else {
@@ -1031,13 +1093,26 @@ final class SettingsDialog {
         }
     }
 
-    private static int opacityToProgress(boolean dark) {
-        int pct = dark ? GlassConfig.darkAlphaPct : GlassConfig.lightAlphaPct;
+    private static int defaultOpacityProgress(boolean dark, int target) {
+        if (target != TARGET_DROP) {
+            return 40;
+        }
+        return (dark ? 35 : 56) - 10;
+    }
+
+    private static int opacityToProgress(boolean dark, int target) {
+        int pct = dark ? (target == TARGET_DROP
+                ? GlassConfig.dropDarkAlphaPct : GlassConfig.darkAlphaPct)
+                : (target == TARGET_DROP
+                ? GlassConfig.dropLightAlphaPct : GlassConfig.lightAlphaPct);
         return Math.max(0, Math.min(pct - 10, 85));
     }
 
-    private static String currentOpacityText(boolean dark) {
-        int pct = dark ? GlassConfig.darkAlphaPct : GlassConfig.lightAlphaPct;
+    private static String currentOpacityText(boolean dark, int target) {
+        int pct = dark ? (target == TARGET_DROP
+                ? GlassConfig.dropDarkAlphaPct : GlassConfig.darkAlphaPct)
+                : (target == TARGET_DROP
+                ? GlassConfig.dropLightAlphaPct : GlassConfig.lightAlphaPct);
         return pct + "%";
     }
 

@@ -18,6 +18,16 @@ final class GlassConfig {
     static volatile int lightColor = 0xFFEDEDED;
     static volatile int lightAlphaPct = 50;
     static volatile boolean lightNoTint = false;
+    /** selected tab droplet tint, set apart from the bar so the current tab
+     *  reads at a glance */
+    static volatile int dropDarkColor = 0xFF9A9AA0;
+    static volatile int dropDarkAlphaPct = 35;
+    static volatile boolean dropDarkNoTint = false;
+    static volatile int dropLightColor = 0xFFC8C7CC;
+    static volatile int dropLightAlphaPct = 56;
+    static volatile boolean dropLightNoTint = false;
+    /** droplet backdrop blur, percent of the 0.0625 baseline (0-400) */
+    static volatile int dropBlurPct = 150;
     static volatile boolean adaptiveChrome = true;
     static volatile boolean immersiveGestureNavigation = true;
     /** 0 = auto (hug content); otherwise explicit height in dp */
@@ -84,6 +94,20 @@ final class GlassConfig {
         return compose(lightColor, lightAlphaPct);
     }
 
+    static int dropDarkTint() {
+        if (dropDarkNoTint) {
+            return 0;
+        }
+        return compose(dropDarkColor, dropDarkAlphaPct);
+    }
+
+    static int dropLightTint() {
+        if (dropLightNoTint) {
+            return 0;
+        }
+        return compose(dropLightColor, dropLightAlphaPct);
+    }
+
     private static int compose(int rgb, int pct) {
         int a = Math.round(255f * Math.max(5, Math.min(pct, 98)) / 100f);
         return (a << 24) | (rgb & 0x00FFFFFF);
@@ -126,6 +150,15 @@ final class GlassConfig {
             lightColor = p.getInt("lightColor", lightColor);
             lightAlphaPct = p.getInt("lightAlphaPct", lightAlphaPct);
             lightNoTint = p.getBoolean("lightNoTint", lightNoTint);
+            dropDarkColor = p.getInt("dropDarkColor", dropDarkColor);
+            dropDarkAlphaPct = p.getInt("dropDarkAlphaPct", dropDarkAlphaPct);
+            dropDarkNoTint = p.getBoolean("dropDarkNoTint", dropDarkNoTint);
+            dropLightColor = p.getInt("dropLightColor", dropLightColor);
+            dropLightAlphaPct = p.getInt("dropLightAlphaPct",
+                    dropLightAlphaPct);
+            dropLightNoTint = p.getBoolean("dropLightNoTint",
+                    dropLightNoTint);
+            dropBlurPct = p.getInt("dropBlurPct", dropBlurPct);
             adaptiveChrome = p.getBoolean("adaptiveChrome", true);
             barHeightDp = p.getInt("barHeightDp", barHeightDp);
             barOffsetDp = p.getInt("barOffsetDp", barOffsetDp);
@@ -170,6 +203,13 @@ final class GlassConfig {
             e.putInt("lightColor", lightColor);
             e.putInt("lightAlphaPct", lightAlphaPct);
             e.putBoolean("lightNoTint", lightNoTint);
+            e.putInt("dropDarkColor", dropDarkColor);
+            e.putInt("dropDarkAlphaPct", dropDarkAlphaPct);
+            e.putBoolean("dropDarkNoTint", dropDarkNoTint);
+            e.putInt("dropLightColor", dropLightColor);
+            e.putInt("dropLightAlphaPct", dropLightAlphaPct);
+            e.putBoolean("dropLightNoTint", dropLightNoTint);
+            e.putInt("dropBlurPct", dropBlurPct);
             e.putBoolean("adaptiveChrome", adaptiveChrome);
             e.putInt("barHeightDp", barHeightDp);
             e.putInt("barOffsetDp", barOffsetDp);
@@ -207,6 +247,13 @@ final class GlassConfig {
         lightColor = 0xFFEDEDED;
         lightAlphaPct = 50;
         lightNoTint = false;
+        dropDarkColor = 0xFF9A9AA0;
+        dropDarkAlphaPct = 35;
+        dropDarkNoTint = false;
+        dropLightColor = 0xFFC8C7CC;
+        dropLightAlphaPct = 56;
+        dropLightNoTint = false;
+        dropBlurPct = 150;
         adaptiveChrome = true;
         barHeightDp = 0;
         barOffsetDp = 16;
