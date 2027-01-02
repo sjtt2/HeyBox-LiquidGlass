@@ -895,36 +895,28 @@ final class LiquidGlassInstaller {
     private static final float BAR_BASE_WIDTH_DP = 360f;
     private static final float BAR_SCALE_MIN = 0.85f;
     private static final float BAR_SCALE_MAX = 1.25f;
-    private static volatile int sBarBaseWidthPx;
 
-    /** Scale driven by the pill's own length: a 360dp bar is the 1:1 base
-     *  (58dp tall, 24dp icons), a longer one grows, a shorter one shrinks,
-     *  both clamped so the bar never get an absurd height. The extra
-     *  left/right inset only trims the pill's ends, it must not drag the
-     *  height down with it, so the base is the width the width mode asked
-     *  for rather than the pill's shrunk on-screen width. */
+    /** Scale driven by how much room the bar has: a 360dp wide window is
+     *  the 1:1 base (58dp tall, 24dp icons), a wider one grows, a narrower
+     *  one shrinks, both clamped. The pill's own width comes from the hug
+     *  switch and the left/right insets, neither of which may change the
+     *  height, so the reference is the full-width window, not the pill. */
     private static float autoBarScale(View barV) {
         try {
             float den = sDensity > 0 ? sDensity
                     : barV.getResources().getDisplayMetrics().density;
-            int width = sBarBaseWidthPx;
-            if (width <= 0) {
-                ViewGroup host = sHostRef;
-                if (host != null && host.getLayoutParams()
-                        instanceof RelativeLayout.LayoutParams) {
-                    RelativeLayout.LayoutParams lp =
-                            (RelativeLayout.LayoutParams) host.getLayoutParams();
-                    if (host.getParent() instanceof View) {
-                        int parentWidth = ((View) host.getParent()).getWidth();
-                        if (parentWidth > 0) {
-                            width = parentWidth - lp.leftMargin
-                                    - lp.rightMargin;
-                        }
-                    }
+            int width = 0;
+            ViewGroup host = sHostRef;
+            if (host != null) {
+                if (host.getParent() instanceof View) {
+                    width = ((View) host.getParent()).getWidth();
+                }
+                if (width <= 0) {
+                    width = host.getWidth();
                 }
             }
             if (width <= 0) {
-                width = barV.getWidth();
+                width = barV.getResources().getDisplayMetrics().widthPixels;
             }
             if (width <= 0) {
                 return 1f;
@@ -1170,22 +1162,10 @@ final class LiquidGlassInstaller {
             if (parentWidth <= 0) {
                 return;
             }
-            int target;
-            switch (GlassConfig.barWidthMode) {
-                case 0:
-                    target = adaptiveBarWidth(host, parentWidth);
-                    break;
-                case 2:
-                    int pct = Math.max(50,
-                            Math.min(GlassConfig.barWidthPct, 100));
-                    target = Math.round(parentWidth * pct / 100f);
-                    break;
-                default:
-                    target = parentWidth;
-                    break;
-            }
+            int target = GlassConfig.barWidthMode == 0
+                    ? adaptiveBarWidth(host, parentWidth)
+                    : parentWidth;
             int margin = Math.max(0, (parentWidth - target) / 2);
-            sBarBaseWidthPx = target;
             float den = sDensity > 0 ? sDensity
                     : host.getResources().getDisplayMetrics().density;
             int extraLeft = resolveBarMargin(GlassConfig.barMarginLeftDp,
@@ -1216,11 +1196,12 @@ final class LiquidGlassInstaller {
     private static final float AUTO_MARGIN_RATIO = 0.04f;
 
     private static int resolveBarMargin(int value, int parentWidth, float den) {
+        int max = GlassConfig.BAR_MARGIN_MAX_DP;
         if (value < 0) {
             int auto = Math.round(parentWidth * AUTO_MARGIN_RATIO);
-            return Math.min(auto, Math.round(40f * den));
+            return Math.min(auto, Math.round(max * den));
         }
-        return Math.round(Math.max(0, Math.min(value, 40)) * den);
+        return Math.round(Math.max(0, Math.min(value, max)) * den);
     }
 
     /** Content width for auto mode: every tab up to the same 96dp ceiling the

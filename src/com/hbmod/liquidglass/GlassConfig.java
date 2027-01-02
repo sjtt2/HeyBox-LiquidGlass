@@ -24,13 +24,11 @@ final class GlassConfig {
     static volatile int barHeightDp = 0;
     /** extra distance between the glass pill and the screen bottom, dp */
     static volatile int barOffsetDp = 16;
-    /** glass pill width mode: 0 = auto (size to tab content, centred),
-     *  1 = full width edge to edge, 2 = custom percent (barWidthPct) */
+    /** glass pill width mode: 0 = hug the tab content and centre it,
+     *  1 = full width, narrowed only by the left/right insets */
     static volatile int barWidthMode = 0;
-    /** glass pill width in custom mode, percent of the full parent width
-     *  (50-100); 100 means edge to edge */
-    static volatile int barWidthPct = 100;
     /** extra left/right inset of the glass pill; -1 = adaptive, else dp */
+    static final int BAR_MARGIN_MAX_DP = 60;
     static volatile boolean barMarginSplit = false;
     static volatile int barMarginLeftDp = -1;
     static volatile int barMarginRightDp = -1;
@@ -132,7 +130,6 @@ final class GlassConfig {
             barHeightDp = p.getInt("barHeightDp", barHeightDp);
             barOffsetDp = p.getInt("barOffsetDp", barOffsetDp);
             barWidthMode = p.getInt("barWidthMode", barWidthMode);
-            barWidthPct = p.getInt("barWidthPct", barWidthPct);
             barMarginSplit = p.getBoolean("barMarginSplit", false);
             barMarginLeftDp = p.getInt("barMarginLeftDp", -1);
             barMarginRightDp = p.getInt("barMarginRightDp", -1);
@@ -177,7 +174,6 @@ final class GlassConfig {
             e.putInt("barHeightDp", barHeightDp);
             e.putInt("barOffsetDp", barOffsetDp);
             e.putInt("barWidthMode", barWidthMode);
-            e.putInt("barWidthPct", barWidthPct);
             e.putBoolean("barMarginSplit", barMarginSplit);
             e.putInt("barMarginLeftDp", barMarginLeftDp);
             e.putInt("barMarginRightDp", barMarginRightDp);
@@ -215,7 +211,6 @@ final class GlassConfig {
         barHeightDp = 0;
         barOffsetDp = 16;
         barWidthMode = 0;
-        barWidthPct = 100;
         barMarginSplit = false;
         barMarginLeftDp = -1;
         barMarginRightDp = -1;

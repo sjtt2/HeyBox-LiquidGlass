@@ -6,8 +6,8 @@ import android.content.pm.PackageInfo;
 
 final class ModuleInfo {
 
-    static final String VERSION_NAME = "1.6.0-alpha11";
-    static final int VERSION_CODE = 21;
+    static final String VERSION_NAME = "1.6.0-alpha14";
+    static final int VERSION_CODE = 24;
     static final String AUTHOR = "sjtt2";
     static final String REPO_OWNER = "sjtt2";
     static final String REPO_NAME = "HeyBox-LiquidGlass";
