@@ -2320,19 +2320,11 @@ final class LiquidGlassInstaller {
             if (droplet == null || droplet.getWidth() <= 0) {
                 return;
             }
-            float rowW = dropletRowWidth(tabBar);
-            if (rowW <= 0f) {
-                return;
-            }
             float w = droplet.getWidth();
             float local = x - tabBar.getPaddingLeft() - w / 2f;
-            float bulge = (droplet.getScaleX() - 1f) * w * 0.5f;
-            float min = bulge;
-            float max = rowW - w - bulge;
-            if (min <= max) {
-                local = Math.max(min, Math.min(local, max));
-            } else {
-                local = (rowW - w) / 2f;
+            float[] range = dropletSlideRange(tabBar);
+            if (range != null) {
+                local = Math.max(range[0], Math.min(local, range[1]));
             }
             droplet.setTranslationX(local);
             droplet.invalidate();
@@ -2399,20 +2391,6 @@ final class LiquidGlassInstaller {
                 float eased = over.getInterpolation(t);
                 float tx = startX + dist * eased;
                 float ty = startY + dy * eased;
-                if (travel) {
-                    float w = droplet.getWidth();
-                    float rowW = dropletRowWidth(tabBar);
-                    float bulge = (sx - 1f) * w * 0.5f;
-                    if (rowW > 0f && w > 0f) {
-                        float minX = bulge;
-                        float maxX = rowW - w - bulge;
-                        if (minX <= maxX) {
-                            tx = Math.max(minX, Math.min(tx, maxX));
-                        } else {
-                            tx = (rowW - w) / 2f;
-                        }
-                    }
-                }
                 droplet.setScaleX(sx);
                 droplet.setScaleY(sy);
                 droplet.setTranslationX(tx);
@@ -2566,18 +2544,47 @@ final class LiquidGlassInstaller {
         return tab == null ? 0f : tab.getWidth();
     }
 
-    private static float dropletRowWidth(
+    private static int tabViewCount(
             com.example.liquidglass.LiquidGlassTabBar tabBar) {
         try {
-            if (tabBar.getChildCount() > 0) {
-                View row = tabBar.getChildAt(0);
-                if (row != null && row.getWidth() > 0) {
-                    return row.getWidth();
+            if (tabBar.getChildCount() <= 0
+                    || !(tabBar.getChildAt(0) instanceof ViewGroup)) {
+                return 0;
+            }
+            ViewGroup row = (ViewGroup) tabBar.getChildAt(0);
+            int n = 0;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                if (row.getChildAt(i) instanceof android.widget.LinearLayout) {
+                    n++;
                 }
             }
+            return n;
         } catch (Throwable ignored) {
+            return 0;
         }
-        return tabBar.getWidth();
+    }
+
+    /** Droplet translation range: first tab slot to last tab slot. The pill is
+     *  no longer pinned inside the row, so a pressed or dragged droplet keeps
+     *  its centre on the tab centre and may hang past the glass bar edge
+     *  instead of being squeezed back inwards. */
+    private static float[] dropletSlideRange(
+            com.example.liquidglass.LiquidGlassTabBar tabBar) {
+        try {
+            int n = tabViewCount(tabBar);
+            if (n <= 0) {
+                return null;
+            }
+            float[] first = dropletRestPos(tabBar, 0);
+            float[] last = dropletRestPos(tabBar, n - 1);
+            if (first == null || last == null) {
+                return null;
+            }
+            return new float[]{
+                    Math.min(first[0], last[0]), Math.max(first[0], last[0])};
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static volatile java.lang.reflect.Method sTabSelectMethod;
