@@ -687,6 +687,22 @@ final class LiquidGlassInstaller {
             // size & position the center button over the spacer column once
             // the tab bar has been laid out
             placeCenterNow(host, tabBar, centerRef, 0);
+            // the retry chain above can run dry before the first layout pass,
+            // which used to leave the plus on its default params until the
+            // 1.5s visibility poll re-placed it; follow the bar's bounds
+            // instead so it settles on the first frame it is measured
+            tabBar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int l, int t, int r, int b,
+                                           int ol, int ot, int or, int ob) {
+                    if (l == ol && t == ot && r == or && b == ob) {
+                        return;
+                    }
+                    final ViewGroup h2 = host;
+                    final View c2 = centerRef;
+                    host.post(() -> placeCenterNow(h2, tabBar, c2, 0));
+                }
+            });
             applyBarGeometry();
             syncPlusButton(bar, tabBar);
 
@@ -1089,7 +1105,7 @@ final class LiquidGlassInstaller {
                 return;
             }
             View spacer = ll.getChildAt(n / 2);
-            if (spacer.getWidth() == 0) {
+            if (spacer.getWidth() == 0 || tabBar.getHeight() <= 0) {
                 final ViewGroup h2 = host, t2 = tabBar;
                 final View c2 = center;
                 final int a2 = attempt + 1;
@@ -1114,9 +1130,17 @@ final class LiquidGlassInstaller {
                     spacer.getWidth(), tabBar.getHeight(),
                     android.view.Gravity.TOP | android.view.Gravity.START);
             // the host's horizontal padding is the pill inset and its top
-            // padding the blur fade; margins are laid out inside that box
+            // padding the fade; margins are laid out inside that box. The plus
+            // and the bar are TOP aligned siblings in it, so the vertical
+            // margin is the bar's own top margin: deriving it from
+            // tabBar.getTop() minus the padding instead went stale whenever the
+            // host's fade padding changed after a layout pass, which left the
+            // plus a fade too high on startup until the poll re-placed it
+            FrameLayout.LayoutParams blp = tabBar.getLayoutParams()
+                    instanceof FrameLayout.LayoutParams
+                    ? (FrameLayout.LayoutParams) tabBar.getLayoutParams() : null;
             lp.leftMargin = left - host.getPaddingLeft();
-            lp.topMargin = tabBar.getTop() - host.getPaddingTop();
+            lp.topMargin = blp == null ? 0 : Math.max(0, blp.topMargin);
             center.setLayoutParams(lp);
         } catch (Throwable ignored) {
         }
