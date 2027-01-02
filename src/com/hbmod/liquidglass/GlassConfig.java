@@ -61,6 +61,12 @@ final class GlassConfig {
     /** backdrop blur amount, percent of the 0.0625 baseline (0-400) */
     static volatile int glassBlurPct = 100;
     static volatile int barShadowPct = 40;
+    /** fade the page content into the background above the bar */
+    static volatile boolean progressiveBlur = true;
+    /** bottom scrim opacity, percent of full strength (0-100) */
+    static volatile int scrimOpacityPct = 60;
+    /** bottom scrim fade height in dp; -1 = half the pill height */
+    static volatile int scrimHeightDp = -1;
     /** lens refraction falloff exponent x10 (0-40 => 0.0-4.0) */
     static volatile int glassFalloffTenths = 20;
     /** clamp displacement to the monotonic profile (no mirrored rim fold) */
@@ -177,6 +183,9 @@ final class GlassConfig {
             glassDispersionPct = p.getInt("glassDispersionPct", glassDispersionPct);
             glassBlurPct = p.getInt("glassBlurPct", glassBlurPct);
             barShadowPct = p.getInt("barShadowPct", barShadowPct);
+            progressiveBlur = p.getBoolean("progressiveBlur", progressiveBlur);
+            scrimOpacityPct = p.getInt("scrimOpacityPct", scrimOpacityPct);
+            scrimHeightDp = p.getInt("scrimHeightDp", scrimHeightDp);
             glassFalloffTenths = p.getInt("glassFalloffTenths", glassFalloffTenths);
             glassNoFold = p.getBoolean("glassNoFold", glassNoFold);
             glassOutward = p.getBoolean("glassOutward", glassOutward);
@@ -229,6 +238,9 @@ final class GlassConfig {
             e.putInt("glassDispersionPct", glassDispersionPct);
             e.putInt("glassBlurPct", glassBlurPct);
             e.putInt("barShadowPct", barShadowPct);
+            e.putBoolean("progressiveBlur", progressiveBlur);
+            e.putInt("scrimOpacityPct", scrimOpacityPct);
+            e.putInt("scrimHeightDp", scrimHeightDp);
             e.putInt("glassFalloffTenths", glassFalloffTenths);
             e.putBoolean("glassNoFold", glassNoFold);
             e.putBoolean("glassOutward", glassOutward);
@@ -274,6 +286,9 @@ final class GlassConfig {
         glassDispersionPct = 100;
         glassBlurPct = 100;
         barShadowPct = 40;
+        progressiveBlur = true;
+        scrimOpacityPct = 60;
+        scrimHeightDp = -1;
         glassFalloffTenths = 20;
         glassNoFold = false;
         glassOutward = false;

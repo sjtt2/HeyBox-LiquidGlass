@@ -168,9 +168,7 @@ final class BottomToastLifter {
         int[] containerLoc = new int[2];
         container.getLocationOnScreen(containerLoc);
         int pillBottom = containerLoc[1] + pillTop[0] + pill[0].getHeight();
-        int[] hostLoc = new int[2];
-        host.getLocationOnScreen(hostLoc);
-        int target = hostLoc[1] - gapPx(host);
+        int target = LiquidGlassInstaller.activeGlassBarTop() - gapPx(host);
         int delta = target - pillBottom;
         if (Math.abs(delta) < 1) {
             return false;
@@ -249,13 +247,12 @@ final class BottomToastLifter {
         if (host == null) {
             return 0;
         }
-        int[] hostLoc = new int[2];
-        host.getLocationOnScreen(hostLoc);
         int anchorBottom = anchorBottom(view, inApp);
         if (anchorBottom <= 0) {
             return 0;
         }
-        return Math.max(anchorBottom - hostLoc[1] + gapPx(host), 0);
+        return Math.max(anchorBottom - LiquidGlassInstaller.activeGlassBarTop()
+                + gapPx(host), 0);
     }
 
     private static int anchorBottom(View view, boolean inApp) {
@@ -458,9 +455,7 @@ final class BottomToastLifter {
         int[] containerLoc = new int[2];
         container.getLocationOnScreen(containerLoc);
         int pillBottom = containerLoc[1] + pillTop[0] + pill[0].getHeight();
-        int[] hostLoc = new int[2];
-        host.getLocationOnScreen(hostLoc);
-        int target = hostLoc[1] - gapPx(host);
+        int target = LiquidGlassInstaller.activeGlassBarTop() - gapPx(host);
         int delta = target - pillBottom;
         if (delta > -1) {
             return;

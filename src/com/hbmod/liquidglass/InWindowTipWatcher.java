@@ -154,10 +154,9 @@ final class InWindowTipWatcher {
         if (bottom <= 0) {
             return;
         }
-        int[] hostLoc = new int[2];
-        host.getLocationOnScreen(hostLoc);
-        int target = hostLoc[1] - Math.round(host.getResources()
-                .getDisplayMetrics().density * 12f);
+        int target = LiquidGlassInstaller.activeGlassBarTop()
+                - Math.round(host.getResources()
+                        .getDisplayMetrics().density * 12f);
         float lift = Math.min(target - bottom, 0f);
         float[] st = sLiftState.get(tip);
         if (st == null) {

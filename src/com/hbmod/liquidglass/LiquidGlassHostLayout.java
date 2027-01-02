@@ -10,12 +10,14 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Build;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -30,6 +32,26 @@ final class LiquidGlassHostLayout extends FrameLayout {
     private static final float SAMPLE_SCALE_LEGACY = 0.4f;
     private static final int BLUR_RADIUS_LEGACY = 3;
     private static final float SATURATION_BOOST = 1.08f;
+
+    /** Bottom scrim: a page coloured mask above the pill (the reference app
+     *  uses this rather than a blurred copy of the content). Both its height
+     *  and its strength come from the settings; the fade defaults to half the
+     *  pill height above the bar top. */
+    private static final float BAND_FADE_RATIO = 0.5f;
+    /** fallback fade height until the pill has been measured */
+    private static final float BAND_FADE_DP = 24f;
+
+    /** Self drawn bar halo: total spread and the downward nudge. The host's top
+     *  padding has to cover this as well as the fade, or the halo gets cut. */
+    private static final float SHADOW_SPREAD_DP = 9f;
+    private static final float SHADOW_DY_DP = 1f;
+
+    /** Alpha ramp across the fade: smoothstep, so both ends taper to zero and
+     *  the transition has no visible edge. */
+    private static final float[] BAND_RAMP_POS = {
+            0f, 1f / 7f, 2f / 7f, 3f / 7f, 4f / 7f, 5f / 7f, 6f / 7f, 1f};
+    private static final int[] BAND_RAMP_ALPHA = {
+            0, 14, 51, 100, 155, 204, 241, 255};
 
     private final ViewGroup mSampleRoot;
     private final float mDensity;
@@ -62,6 +84,15 @@ final class LiquidGlassHostLayout extends FrameLayout {
     private Bitmap mRegionBuf;
     private boolean mCapturing;
 
+    private final Paint mScrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean mScrimReady;
+    private int mScrimTop;
+    private int mScrimBottom;
+    private int mScrimAlpha;
+    private int mScrimRgb;
+    private int mScrimBase;
+    private boolean mScrimBaseReady;
+
     private ViewTreeObserver.OnPreDrawListener mPreDrawListener;
 
     LiquidGlassHostLayout(Context context, ViewGroup sampleRoot, ViewGroup bar) {
@@ -77,6 +108,8 @@ final class LiquidGlassHostLayout extends FrameLayout {
         setTag(GLASS_TAG);
         setWillNotDraw(false);
         setupPaints();
+        setPadding(getPaddingLeft(), hostTopPadPx(), getPaddingRight(),
+                getPaddingBottom());
         HeyBoxLiquidGlassModule.log(android.util.Log.INFO,
                 "host created: sdk=" + Build.VERSION.SDK_INT
                         + " path=" + (useLegacy() ? "legacy-frost" : "agsl")
@@ -143,6 +176,8 @@ final class LiquidGlassHostLayout extends FrameLayout {
         mShadowPaint.setStyle(Paint.Style.FILL);
         mShadowPaint.setColor(0xFF000000);
         mShadowPath.setFillType(Path.FillType.EVEN_ODD);
+        mScrimBaseReady = false;
+        mScrimReady = false;
         if (useLegacy()) {
             mBorderPaint.setColor(mDarkMode ? 0x24FFFFFF : 0x38FFFFFF);
             mBorderPaint.setStyle(Paint.Style.STROKE);
@@ -195,11 +230,12 @@ final class LiquidGlassHostLayout extends FrameLayout {
         try {
             mCapturing = true;
             maybeRefreshTheme();
+            syncTopPadding();
             if (mTuner != null && !mForceLegacy) {
                 // External GPU renderer records content itself; no bitmaps needed.
                 return;
             }
-            int w = getWidth();
+            int w = frostWidth();
             int h = frostHeight();
             if (w <= 0 || h <= 0 || mSampleRoot.getWidth() <= 0) {
                 return;
@@ -212,8 +248,8 @@ final class LiquidGlassHostLayout extends FrameLayout {
             int[] selfLoc = new int[2];
             mSampleRoot.getLocationOnScreen(rootLoc);
             getLocationOnScreen(selfLoc);
-            float dx = selfLoc[0] - rootLoc[0];
-            float dy = selfLoc[1] - rootLoc[1];
+            float dx = selfLoc[0] - rootLoc[0] + getPaddingLeft();
+            float dy = selfLoc[1] - rootLoc[1] + getPaddingTop();
 
             c.save();
             c.clipRect(0f, 0f, w, h);
@@ -238,6 +274,137 @@ final class LiquidGlassHostLayout extends FrameLayout {
         } finally {
             mCapturing = false;
         }
+    }
+
+    private int bandFadePx() {
+        int dp = GlassConfig.scrimHeightDp;
+        if (dp >= 0) {
+            return Math.round(dp * mDensity);
+        }
+        int bar = barHeightPx();
+        if (bar > 0) {
+            return Math.round(bar * BAND_FADE_RATIO);
+        }
+        return Math.round(BAND_FADE_DP * mDensity);
+    }
+
+    private int bandPeakAlpha() {
+        int pct = Math.max(0, Math.min(GlassConfig.scrimOpacityPct, 100));
+        return Math.round(255f * pct / 100f);
+    }
+
+    private int barHeightPx() {
+        for (int i = 0; i < getChildCount(); i++) {
+            View c = getChildAt(i);
+            if (c instanceof com.example.liquidglass.LiquidGlassTabBar
+                    && c.getVisibility() == View.VISIBLE) {
+                return c.getHeight();
+            }
+        }
+        return 0;
+    }
+
+    /** Keeps the host's top padding in step with the fade, which now depends on
+     *  the pill height: padding has to cover the fade and the shadow halo. */
+    private void syncTopPadding() {
+        int pad = hostTopPadPx();
+        if (getPaddingTop() != pad) {
+            setPadding(getPaddingLeft(), pad, getPaddingRight(),
+                    getPaddingBottom());
+        }
+    }
+
+    /** The host reaches above the pill far enough for whichever needs more
+     *  room: the fade, or the halo the shadow paints above the pill. */
+    private int hostTopPadPx() {
+        return Math.max(bandFadePx(), Math.round(
+                (SHADOW_SPREAD_DP - SHADOW_DY_DP) * mDensity));
+    }
+
+    /** Band top in host coordinates: the fade starts above the pill, which is
+     *  padding top minus the fade whenever the halo reserves extra room. */
+    private int bandTopPx() {
+        return Math.max(0, getPaddingTop() - bandFadePx());
+    }
+
+    /** Flat colour gradient mask over the bottom of the page. A blurred copy of
+     *  the content was tried first: it reads as a smudge because the copy is
+     *  only a few pixels of radius, whereas a page coloured scrim dissolves the
+     *  content cleanly into the background (what the reference app actually
+     *  does). The ramp runs the whole way down: transparent at the fade start
+     *  above the bar, full strength at the bottom edge of the host. Nothing
+     *  needs to be sampled, so the band is one drawRect with a cached shader. */
+    private void drawProgressiveBand(Canvas canvas) {
+        try {
+            if (!GlassConfig.progressiveBlur) {
+                return;
+            }
+            int top = bandTopPx();
+            int w = getWidth();
+            int bottom = getHeight();
+            int alpha = bandPeakAlpha();
+            if (w <= 0 || bottom <= top || alpha <= 0) {
+                return;
+            }
+            int rgb = scrimColor() & 0x00FFFFFF;
+            if (!mScrimReady || mScrimTop != top || mScrimBottom != bottom
+                    || mScrimRgb != rgb || mScrimAlpha != alpha) {
+                buildScrim(top, bottom, rgb, alpha);
+            }
+            canvas.drawRect(0f, top, w, bottom, mScrimPaint);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void buildScrim(int top, int bottom, int rgb, int alpha) {
+        int n = BAND_RAMP_POS.length;
+        int[] colors = new int[n];
+        for (int i = 0; i < n; i++) {
+            int a = Math.round(BAND_RAMP_ALPHA[i] * alpha / 255f);
+            colors[i] = (a << 24) | rgb;
+        }
+        mScrimPaint.setShader(new LinearGradient(0f, top, 0f, bottom,
+                colors, BAND_RAMP_POS, Shader.TileMode.CLAMP));
+        mScrimTop = top;
+        mScrimBottom = bottom;
+        mScrimRgb = rgb;
+        mScrimAlpha = alpha;
+        mScrimReady = true;
+    }
+
+    /** Colour the content dissolves into: the page background, so the mask is
+     *  invisible over an empty area and only eats scrolled content. */
+    private int scrimColor() {
+        if (mScrimBaseReady) {
+            return mScrimBase;
+        }
+        int color = 0;
+        try {
+            android.graphics.drawable.Drawable bg = mSampleRoot.getBackground();
+            if (bg instanceof android.graphics.drawable.ColorDrawable) {
+                int c = ((android.graphics.drawable.ColorDrawable) bg)
+                        .getColor();
+                if (Color.alpha(c) == 255) {
+                    color = c;
+                }
+            }
+            if (color == 0) {
+                TypedValue tv = new TypedValue();
+                if (getContext().getTheme().resolveAttribute(
+                        android.R.attr.colorBackground, tv, true)
+                        && tv.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                        && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+                    color = tv.data | 0xFF000000;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (color == 0) {
+            color = mDarkMode ? 0xFF000000 : 0xFFFFFFFF;
+        }
+        mScrimBase = color;
+        mScrimBaseReady = true;
+        return color;
     }
 
     private void ensureRegionBuffer(int w, int h) {
@@ -330,8 +497,8 @@ final class LiquidGlassHostLayout extends FrameLayout {
                 return;
             }
             float radius = (b - t) / 2f;
-            float spread = 9f * mDensity;
-            float dy = 1f * mDensity;
+            float spread = SHADOW_SPREAD_DP * mDensity;
+            float dy = SHADOW_DY_DP * mDensity;
             int layers = 24;
             float peak = 255f * (0.16f * pct / 100f);
             mShadowIn.set(l, t + dy, r, b + dy);
@@ -362,6 +529,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        drawProgressiveBand(canvas);
         if (mTuner != null && !mForceLegacy) {
             // Vendored renderer draws as child view index 0 beneath us.
             return;
@@ -376,7 +544,12 @@ final class LiquidGlassHostLayout extends FrameLayout {
      *  full-height minus the bottom inset padding, so it never paints over
      *  the offset/gesture area below the bar. */
     private int frostHeight() {
-        return Math.max(0, getHeight() - getPaddingBottom());
+        return Math.max(0,
+                getHeight() - getPaddingBottom() - getPaddingTop());
+    }
+
+    private int frostWidth() {
+        return Math.max(0, getWidth() - getPaddingLeft() - getPaddingRight());
     }
 
     private int legacyBlurRadius() {
@@ -386,12 +559,14 @@ final class LiquidGlassHostLayout extends FrameLayout {
     }
 
     private void drawLegacyFrost(Canvas canvas) {
-        int w = getWidth();
+        int l = getPaddingLeft();
+        int t = getPaddingTop();
+        int w = frostWidth();
         int h = frostHeight();
         if (w <= 0 || h <= 0) {
             return;
         }
-        RectF bounds = new RectF(0f, 0f, w, h);
+        RectF bounds = new RectF(l, t, l + w, t + h);
         float r = Math.min(h * 0.5f, 999f * mDensity);
 
         if (mRegionBuf != null && !mRegionBuf.isRecycled()
@@ -403,6 +578,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
             m.setScale(
                     w / (float) mRegionBuf.getWidth(),
                     h / (float) mRegionBuf.getHeight());
+            m.postTranslate(l, t);
             shader.setLocalMatrix(m);
             mBackdropPaint.setShader(shader);
         } else {
@@ -416,7 +592,8 @@ final class LiquidGlassHostLayout extends FrameLayout {
         canvas.drawRoundRect(bounds, r, r, mTintPaint);
 
         float half = mBorderPaint.getStrokeWidth() * 0.5f;
-        RectF border = new RectF(half, half, w - half, h - half);
+        RectF border = new RectF(l + half, t + half,
+                l + w - half, t + h - half);
         canvas.drawRoundRect(border, r - half, r - half, mBorderPaint);
     }
 

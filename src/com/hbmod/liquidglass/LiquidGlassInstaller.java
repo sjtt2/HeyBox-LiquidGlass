@@ -74,15 +74,13 @@ final class LiquidGlassInstaller {
         View videoFull = findViewByName(activity, ID_VIDEO_FULL);
 
         Context ctx = root.getContext();
-        float density = ctx.getResources().getDisplayMetrics().density;
-        int sideMargin = Math.round(density * 10f);
 
-        RelativeLayout.LayoutParams barLp = (RelativeLayout.LayoutParams) bar.getLayoutParams();
+        // The host spans the whole pane so the progressive blur band and the
+        // droplet can bleed past the pill; the pill's own insets are host
+        // padding (see applyBarSideMargins).
         RelativeLayout.LayoutParams hostLp = new RelativeLayout.LayoutParams(
-                barLp.width, RelativeLayout.LayoutParams.WRAP_CONTENT);
-        copyMargins(barLp, hostLp);
-        hostLp.leftMargin += sideMargin;
-        hostLp.rightMargin += sideMargin;
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT);
         hostLp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         int[] hostRules = hostLp.getRules();
         for (int i = 0; i < hostRules.length; i++) {
@@ -504,6 +502,10 @@ final class LiquidGlassInstaller {
             sCenterRefStatic = null;
             final com.example.liquidglass.LiquidGlassTabBar tabBar =
                     new com.example.liquidglass.LiquidGlassTabBar(activity, null, 0);
+            // The library asks for a hardware layer, whose offscreen buffer is
+            // sized to the view: that clips the droplet when its press/drag
+            // scale grows past the pill. No offscreen layer, no clip.
+            tabBar.setLayerType(View.LAYER_TYPE_NONE, null);
             replaceDroplet(activity, tabBar);
             sTabBarRef = new java.lang.ref.WeakReference<>(tabBar);
             resetWidthAnimState();
@@ -1111,8 +1113,10 @@ final class LiquidGlassInstaller {
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     spacer.getWidth(), tabBar.getHeight(),
                     android.view.Gravity.TOP | android.view.Gravity.START);
-            lp.leftMargin = left;
-            lp.topMargin = tabBar.getTop();
+            // the host's horizontal padding is the pill inset and its top
+            // padding the blur fade; margins are laid out inside that box
+            lp.leftMargin = left - host.getPaddingLeft();
+            lp.topMargin = tabBar.getTop() - host.getPaddingTop();
             center.setLayoutParams(lp);
         } catch (Throwable ignored) {
         }
@@ -1148,18 +1152,16 @@ final class LiquidGlassInstaller {
         }
     }
 
-    /** Sets the pill width through symmetric side margins on its host:
+    /** Sets the pill width through symmetric side insets on its host:
      *  full mode goes edge to edge, custom mode takes a percent of the
      *  parent, auto mode sizes to the tab content so a wide screen gets a
      *  centred bar instead of one stretched across it. Tabs need no separate
-     *  handling, they are weight-distributed across whatever width remains. */
+     *  handling, they are weight-distributed across whatever width remains.
+     *  The insets are the host's horizontal padding, not its layout margins:
+     *  the host itself stays pane wide so the progressive blur band and the
+     *  droplet can reach past the pill. */
     private static void applyBarSideMargins(ViewGroup host) {
         try {
-            if (!(host.getLayoutParams() instanceof RelativeLayout.LayoutParams)) {
-                return;
-            }
-            RelativeLayout.LayoutParams lp =
-                    (RelativeLayout.LayoutParams) host.getLayoutParams();
             View parent = host.getParent() instanceof View
                     ? (View) host.getParent() : null;
             int parentWidth = parent != null ? parent.getWidth() : 0;
@@ -1190,12 +1192,11 @@ final class LiquidGlassInstaller {
                     right = Math.max(0, parentWidth - 1 - left);
                 }
             }
-            if (lp.leftMargin == left && lp.rightMargin == right) {
+            if (host.getPaddingLeft() == left && host.getPaddingRight() == right) {
                 return;
             }
-            lp.leftMargin = left;
-            lp.rightMargin = right;
-            host.setLayoutParams(lp);
+            host.setPadding(left, host.getPaddingTop(), right,
+                    host.getPaddingBottom());
         } catch (Throwable t) {
             HeyBoxLiquidGlassModule.logErr("apply bar side margins failed", t);
         }
@@ -1640,7 +1641,8 @@ final class LiquidGlassInstaller {
         ViewGroup host = sHostRef;
         float den = sDensity > 0 ? sDensity
                 : barV.getResources().getDisplayMetrics().density;
-        int hostWidth = host != null ? host.getWidth() : 0;
+        int hostWidth = host != null ? host.getWidth()
+                - host.getPaddingLeft() - host.getPaddingRight() : 0;
         if (hostWidth <= 0) {
             hostWidth = barV.getResources().getDisplayMetrics().widthPixels
                     - Math.round(20f * den);
@@ -2827,10 +2829,15 @@ final class LiquidGlassInstaller {
             if (spacer.getWidth() <= 0) {
                 return;
             }
+            ViewGroup host = sHostRef;
+            if (host == null) {
+                return;
+            }
             int left = tabBar.getLeft() + row.getLeft() + spacer.getLeft();
+            final int leftMargin = left - host.getPaddingLeft();
             final FrameLayout.LayoutParams lp =
                     (FrameLayout.LayoutParams) center.getLayoutParams();
-            if (left == lp.leftMargin) {
+            if (leftMargin == lp.leftMargin) {
                 return;
             }
             if (sCenterAnimator != null) {
@@ -2838,7 +2845,7 @@ final class LiquidGlassInstaller {
             }
             sCenterTargetLeft = left;
             final int from = lp.leftMargin;
-            final int to = left;
+            final int to = leftMargin;
             android.animation.ValueAnimator anim =
                     android.animation.ValueAnimator.ofFloat(0f, 1f);
             anim.setDuration(FIT_ANIM_MS);
@@ -3051,6 +3058,19 @@ final class LiquidGlassInstaller {
             return null;
         }
         return host;
+    }
+
+    /** Screen Y of the pill's top edge. The host reaches higher than the pill
+     *  (its top padding is the progressive blur fade), so callers that lift
+     *  notifications above the bar anchor here instead of at the host top. */
+    static int activeGlassBarTop() {
+        ViewGroup host = sHostRef;
+        if (host == null || !host.isAttachedToWindow() || host.getHeight() <= 0) {
+            return -1;
+        }
+        int[] loc = new int[2];
+        host.getLocationOnScreen(loc);
+        return loc[1] + host.getPaddingTop();
     }
 
     static int dbgLumWrites() {
@@ -3268,14 +3288,6 @@ final class LiquidGlassInstaller {
                 }
             }
         }
-    }
-
-    private static void copyMargins(RelativeLayout.LayoutParams src,
-                                    RelativeLayout.LayoutParams dst) {
-        dst.leftMargin = src.leftMargin;
-        dst.topMargin = src.topMargin;
-        dst.rightMargin = src.rightMargin;
-        dst.bottomMargin = src.bottomMargin;
     }
 
     private static int computeNavInsetPadding(Activity activity,

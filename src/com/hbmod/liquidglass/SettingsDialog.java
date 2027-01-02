@@ -147,6 +147,41 @@ final class SettingsDialog {
                         return GlassConfig.barShadowPct + "%";
                     }
                 }));
+        look.addView(divider(act, p, den));
+        look.addView(switchRow(act, "底部渐变遮罩",
+                "页面内容靠近玻璃条时逐渐淡出到底色，减弱底栏边缘的切断感",
+                GlassConfig.progressiveBlur, p, den,
+                new OnToggle() {
+                    @Override
+                    public void onToggle(boolean checked) {
+                        GlassConfig.progressiveBlur = checked;
+                        persistAndRefresh(act);
+                    }
+                }));
+        look.addView(divider(act, p, den));
+        look.addView(sliderRow(act, "遮罩浓度",
+                GlassConfig.scrimOpacityPct + "%", 100,
+                Math.max(0, Math.min(GlassConfig.scrimOpacityPct, 100)), 60,
+                p, den, new OnSlide() {
+                    @Override
+                    public String onSlide(int progress) {
+                        GlassConfig.scrimOpacityPct = progress;
+                        persistAndRefresh(act);
+                        return GlassConfig.scrimOpacityPct + "%";
+                    }
+                }));
+        look.addView(divider(act, p, den));
+        look.addView(sliderRow(act, "遮罩高度",
+                scrimHeightText(GlassConfig.scrimHeightDp), 48,
+                Math.max(0, Math.min(GlassConfig.scrimHeightDp, 48)),
+                0, p, den, new OnSlide() {
+                    @Override
+                    public String onSlide(int progress) {
+                        GlassConfig.scrimHeightDp = progress == 0 ? -1 : progress;
+                        persistAndRefresh(act);
+                        return scrimHeightText(GlassConfig.scrimHeightDp);
+                    }
+                }));
         content.addView(look);
         content.addView(sectionLabel(act, "外观 · 选中液泡", p, den));
         LinearLayout dropLook = card(act, p, den);
@@ -1032,6 +1067,10 @@ final class SettingsDialog {
 
     static int dp(float den, float value) {
         return Math.round(value * den);
+    }
+
+    private static String scrimHeightText(int dp) {
+        return dp < 0 ? "默认" : dp + "dp";
     }
 
     private static String heightText(int dp) {
