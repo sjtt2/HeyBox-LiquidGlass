@@ -135,6 +135,18 @@ final class SettingsDialog {
         look.addView(divider(act, p, den));
         buildTintGroup(act, look, "玻璃条 · 亮色底色", LIGHT_PRESETS, false,
                 TARGET_BAR, p, den);
+        look.addView(divider(act, p, den));
+        look.addView(sliderRow(act, "玻璃条阴影",
+                GlassConfig.barShadowPct + "%", 100,
+                Math.max(0, Math.min(GlassConfig.barShadowPct, 100)), 40,
+                p, den, new OnSlide() {
+                    @Override
+                    public String onSlide(int progress) {
+                        GlassConfig.barShadowPct = progress;
+                        persistAndRefresh(act);
+                        return GlassConfig.barShadowPct + "%";
+                    }
+                }));
         content.addView(look);
         content.addView(sectionLabel(act, "外观 · 选中液泡", p, den));
         LinearLayout dropLook = card(act, p, den);

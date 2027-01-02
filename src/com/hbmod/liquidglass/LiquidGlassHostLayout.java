@@ -12,6 +12,7 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Build;
@@ -53,6 +54,10 @@ final class LiquidGlassHostLayout extends FrameLayout {
     private final Paint mBackdropPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mShadowPath = new Path();
+    private final RectF mShadowIn = new RectF();
+    private final RectF mShadowOut = new RectF();
 
     private Bitmap mRegionBuf;
     private boolean mCapturing;
@@ -135,6 +140,9 @@ final class LiquidGlassHostLayout extends FrameLayout {
     }
 
     private void setupPaints() {
+        mShadowPaint.setStyle(Paint.Style.FILL);
+        mShadowPaint.setColor(0xFF000000);
+        mShadowPath.setFillType(Path.FillType.EVEN_ODD);
         if (useLegacy()) {
             mBorderPaint.setColor(mDarkMode ? 0x24FFFFFF : 0x38FFFFFF);
             mBorderPaint.setStyle(Paint.Style.STROKE);
@@ -282,6 +290,73 @@ final class LiquidGlassHostLayout extends FrameLayout {
         Paint p = new Paint();
         p.setColorFilter(new ColorMatrixColorFilter(cm));
         new Canvas(bmp).drawBitmap(bmp, 0f, 0f, p);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        drawBarShadow(canvas);
+        super.dispatchDraw(canvas);
+    }
+
+    /** Soft halo behind the glass bar. On a white page the bar is white too and
+     *  the library's rim light is white as well, so a shadow outside the outline
+     *  is what keeps the boundary readable. Painted as nested capsule rings
+     *  whose cumulative alpha follows (1 - d/spread)^2, so the falloff has no
+     *  visible edge; strength comes from GlassConfig.barShadowPct. An elevation
+     *  shadow was tried first and is simply not drawn for this glass view. */
+    private void drawBarShadow(Canvas canvas) {
+        try {
+            int pct = Math.max(0, Math.min(GlassConfig.barShadowPct, 100));
+            if (pct <= 0) {
+                return;
+            }
+            View bar = null;
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                if (c instanceof com.example.liquidglass.LiquidGlassTabBar
+                        && c.getVisibility() == View.VISIBLE) {
+                    bar = c;
+                    break;
+                }
+            }
+            if (bar == null) {
+                return;
+            }
+            int l = bar.getLeft();
+            int t = bar.getTop();
+            int r = bar.getRight();
+            int b = bar.getBottom();
+            if (r - l <= 0 || b - t <= 0) {
+                return;
+            }
+            float radius = (b - t) / 2f;
+            float spread = 9f * mDensity;
+            float dy = 1f * mDensity;
+            int layers = 24;
+            float peak = 255f * (0.16f * pct / 100f);
+            mShadowIn.set(l, t + dy, r, b + dy);
+            for (int i = 1; i <= layers; i++) {
+                float grow = spread * i / layers;
+                float f1 = 1f - (float) i / layers;
+                float f2 = i >= layers ? 0f : 1f - (float) (i + 1) / layers;
+                int alpha = Math.round(peak * f1 * f1)
+                        - Math.round(peak * f2 * f2);
+                if (alpha <= 0) {
+                    continue;
+                }
+                mShadowOut.set(l - grow, t - grow + dy,
+                        r + grow, b + grow + dy);
+                mShadowPath.reset();
+                mShadowPath.setFillType(Path.FillType.EVEN_ODD);
+                mShadowPath.addRoundRect(mShadowIn, radius, radius,
+                        Path.Direction.CW);
+                mShadowPath.addRoundRect(mShadowOut, radius + grow,
+                        radius + grow, Path.Direction.CW);
+                mShadowPaint.setAlpha(Math.min(alpha, 255));
+                canvas.drawPath(mShadowPath, mShadowPaint);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override

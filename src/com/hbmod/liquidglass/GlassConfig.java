@@ -60,6 +60,7 @@ final class GlassConfig {
     static volatile int glassDispersionPct = 100;
     /** backdrop blur amount, percent of the 0.0625 baseline (0-400) */
     static volatile int glassBlurPct = 100;
+    static volatile int barShadowPct = 40;
     /** lens refraction falloff exponent x10 (0-40 => 0.0-4.0) */
     static volatile int glassFalloffTenths = 20;
     /** clamp displacement to the monotonic profile (no mirrored rim fold) */
@@ -175,6 +176,7 @@ final class GlassConfig {
             glassBevelPct = p.getInt("glassBevelPct", glassBevelPct);
             glassDispersionPct = p.getInt("glassDispersionPct", glassDispersionPct);
             glassBlurPct = p.getInt("glassBlurPct", glassBlurPct);
+            barShadowPct = p.getInt("barShadowPct", barShadowPct);
             glassFalloffTenths = p.getInt("glassFalloffTenths", glassFalloffTenths);
             glassNoFold = p.getBoolean("glassNoFold", glassNoFold);
             glassOutward = p.getBoolean("glassOutward", glassOutward);
@@ -226,6 +228,7 @@ final class GlassConfig {
             e.putInt("glassBevelPct", glassBevelPct);
             e.putInt("glassDispersionPct", glassDispersionPct);
             e.putInt("glassBlurPct", glassBlurPct);
+            e.putInt("barShadowPct", barShadowPct);
             e.putInt("glassFalloffTenths", glassFalloffTenths);
             e.putBoolean("glassNoFold", glassNoFold);
             e.putBoolean("glassOutward", glassOutward);
@@ -270,6 +273,7 @@ final class GlassConfig {
         glassBevelPct = 100;
         glassDispersionPct = 100;
         glassBlurPct = 100;
+        barShadowPct = 40;
         glassFalloffTenths = 20;
         glassNoFold = false;
         glassOutward = false;

@@ -307,6 +307,10 @@ final class LiquidGlassInstaller {
                 refreshGlassParams();
             }
             applyBarGeometry();
+            ViewGroup host = sHostRef;
+            if (host != null) {
+                host.invalidate();
+            }
             View bar = sTabBarRef.get();
             if (bar instanceof ViewGroup) {
                 bar.invalidate();
